@@ -1,0 +1,146 @@
+<Window x:Class="MeetingMinutesAssistant.FloatingRecorderWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource {x:Type Window}}" Title="会议录音悬浮窗" Icon="Assets/MeetingMinutes.ico"
+        Width="68" Height="42" WindowStartupLocation="Manual" ResizeMode="NoResize"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" Loaded="OnLoaded">
+    <Window.Resources>
+        <SolidColorBrush x:Key="FloatingAccent" Color="#344485" />
+        <SolidColorBrush x:Key="FloatingMuted" Color="#587092" />
+        <SolidColorBrush x:Key="FloatingRecording" Color="#9D3358" />
+        <LinearGradientBrush x:Key="FloatingGlass" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FAF6FAFF" Offset="0" />
+            <GradientStop Color="#F2D6E9FB" Offset="0.55" />
+            <GradientStop Color="#E8D6CBFC" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="FloatingRim" StartPoint="0,0" EndPoint="0.8,1">
+            <GradientStop Color="#FFFFFFFF" Offset="0" />
+            <GradientStop Color="#E8E0EBFF" Offset="0.48" />
+            <GradientStop Color="#B88391C4" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="FloatingActionGlass" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FBFAFDFF" Offset="0" />
+            <GradientStop Color="#ECDAE2FF" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="FloatingStopGlass" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FFFFF3F7" Offset="0" />
+            <GradientStop Color="#F5F0C9DB" Offset="1" />
+        </LinearGradientBrush>
+        <Style x:Key="FloatingButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}"
+                                BorderThickness="1" BorderBrush="Transparent" CornerRadius="12">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{StaticResource FloatingAccent}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.74" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="WaveBar" TargetType="Border">
+            <Setter Property="Width" Value="3" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="CornerRadius" Value="1.5" />
+            <Setter Property="Background" Value="{StaticResource FloatingRecording}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="Chrome" Background="{StaticResource FloatingGlass}" BorderBrush="{StaticResource FloatingRim}"
+            BorderThickness="1" CornerRadius="21"
+            MouseEnter="OnHoverChanged" MouseLeave="OnHoverChanged"
+            AutomationProperties.Name="会议录音悬浮窗">
+        <Border.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="打开主界面" Click="OnOpenMainWindow" />
+                <Separator />
+                <MenuItem Header="退出会议纪要助手" Click="OnExit" />
+            </ContextMenu>
+        </Border.ContextMenu>
+        <Grid>
+            <Border CornerRadius="20" IsHitTestVisible="False">
+                <Border.Background>
+                    <RadialGradientBrush Center="0.15,0.05" GradientOrigin="0.15,0.05" RadiusX="0.72" RadiusY="1.15">
+                        <GradientStop Color="#85FFFFFF" Offset="0" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+            <Border x:Name="GlassHighlight" BorderBrush="#BFFFFFFF" BorderThickness="1" Margin="1"
+                    CornerRadius="19" IsHitTestVisible="False" Opacity="0" />
+            <Grid Margin="7,5">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="17" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Background="Transparent" Cursor="SizeAll"
+                        MouseLeftButtonDown="OnDragHandlePressed">
+                    <UniformGrid Columns="2" Rows="3" Width="7" Height="13"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <UniformGrid.Resources>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Width" Value="2" />
+                                <Setter Property="Height" Value="2" />
+                                <Setter Property="Fill" Value="{StaticResource FloatingMuted}" />
+                            </Style>
+                        </UniformGrid.Resources>
+                        <Ellipse />
+                        <Ellipse />
+                        <Ellipse />
+                        <Ellipse />
+                        <Ellipse />
+                        <Ellipse />
+                    </UniformGrid>
+                </Border>
+
+                <Button x:Name="RecordingButton" Grid.Column="1" Style="{StaticResource FloatingButton}"
+                        Click="OnToggleRecording" MouseEnter="OnHoverChanged" MouseLeave="OnHoverChanged"
+                        AutomationProperties.Name="开始录音">
+                    <Grid IsHitTestVisible="False">
+                        <Border x:Name="StartHighlight" Background="{StaticResource FloatingActionGlass}"
+                                CornerRadius="11" Opacity="0" />
+                        <Border x:Name="StopHighlight" Background="{StaticResource FloatingStopGlass}"
+                                CornerRadius="11" Opacity="0" />
+                        <Grid Width="23" Height="21" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path x:Name="MicrophoneIcon" Data="M5.5,4 A2.5,2.5 0 0 1 10.5,4 V8 A2.5,2.5 0 0 1 5.5,8 Z M3,7 V8 A5,5 0 0 0 13,8 V7 M8,13 V15 M5.5,15 H10.5"
+                                  Width="13" Height="16" Stretch="Uniform" Stroke="{StaticResource FloatingAccent}"
+                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            <StackPanel x:Name="Waveform" Orientation="Horizontal" HorizontalAlignment="Center" Opacity="0">
+                                <Border x:Name="WaveBarOne" Style="{StaticResource WaveBar}" Height="3" />
+                                <Border x:Name="WaveBarTwo" Style="{StaticResource WaveBar}" Height="5" />
+                                <Border x:Name="WaveBarThree" Style="{StaticResource WaveBar}" Height="7" />
+                                <Border x:Name="WaveBarFour" Style="{StaticResource WaveBar}" Height="5" />
+                                <Border x:Name="WaveBarFive" Style="{StaticResource WaveBar}" Height="3" Margin="0" />
+                            </StackPanel>
+                            <Path x:Name="ProcessingIcon" Data="M8,2 A6,6 0 1 1 8,14 A6,6 0 1 1 8,2 M8,5 V8 L10,9"
+                                  Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource FloatingAccent}"
+                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0" />
+                            <Ellipse x:Name="RecordIcon" Fill="{StaticResource FloatingAccent}" Width="11" Height="11" Opacity="0" />
+                            <Border x:Name="StopIcon" Background="{StaticResource FloatingRecording}"
+                                    Width="11" Height="11" CornerRadius="2" Opacity="0" />
+                        </Grid>
+                    </Grid>
+                </Button>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

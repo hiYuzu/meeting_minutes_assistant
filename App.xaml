@@ -1,0 +1,648 @@
+<Application x:Class="MeetingMinutesAssistant.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <SolidColorBrush x:Key="Canvas" Color="#EDF2FA" />
+        <SolidColorBrush x:Key="White" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="Ink" Color="#172742" />
+        <SolidColorBrush x:Key="Muted" Color="#465674" />
+        <SolidColorBrush x:Key="Line" Color="#316473A9" />
+        <SolidColorBrush x:Key="Blue" Color="#344DAD" />
+        <SolidColorBrush x:Key="BlueLight" Color="#A8E0E9FF" />
+        <SolidColorBrush x:Key="BlueInk" Color="#273D93" />
+        <SolidColorBrush x:Key="Red" Color="#9F294A" />
+        <SolidColorBrush x:Key="RedLight" Color="#C7FCE6ED" />
+        <SolidColorBrush x:Key="Green" Color="#24654E" />
+        <SolidColorBrush x:Key="GreenLight" Color="#BCE0F5EC" />
+        <SolidColorBrush x:Key="SidebarText" Color="#455673" />
+        <SolidColorBrush x:Key="SidebarLine" Color="#49697DAF" />
+        <SolidColorBrush x:Key="GlassFocus" Color="#7588D8" />
+        <SolidColorBrush x:Key="GlassHover" Color="#70768ED7" />
+        <SolidColorBrush x:Key="GlassPopup" Color="#F8F2F5FF" />
+        <SolidColorBrush x:Key="GlassPopupEdge" Color="#807583B3" />
+        <LinearGradientBrush x:Key="GlassRim" StartPoint="0,0" EndPoint="0.8,1">
+            <GradientStop Color="#FBFFFFFF" Offset="0" />
+            <GradientStop Color="#C7FFFFFF" Offset="0.5" />
+            <GradientStop Color="#567A91C6" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GlassSurface" StartPoint="0,0" EndPoint="0.85,1">
+            <GradientStop Color="#D8FFFFFF" Offset="0" />
+            <GradientStop Color="#9EF4F7FF" Offset="0.58" />
+            <GradientStop Color="#83EDF2FF" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GlassInset" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#A2F5F7FF" Offset="0" />
+            <GradientStop Color="#B5FFFFFF" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="Sidebar" StartPoint="0,0" EndPoint="0.8,1">
+            <GradientStop Color="#D9F2F7FF" Offset="0" />
+            <GradientStop Color="#9CE6EDFF" Offset="0.57" />
+            <GradientStop Color="#ADD9E2FB" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="HistorySelection" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#D9F3F7FF" Offset="0" />
+            <GradientStop Color="#B8CCD8FF" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GlassPrimary" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#405BBC" Offset="0" />
+            <GradientStop Color="#324AA8" Offset="0.6" />
+            <GradientStop Color="#493E99" Offset="1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GlassPrimaryRim" StartPoint="0,0" EndPoint="0.95,1">
+            <GradientStop Color="#B8CBDCFF" Offset="0" />
+            <GradientStop Color="#556F86DB" Offset="0.52" />
+            <GradientStop Color="#A7232D81" Offset="1" />
+        </LinearGradientBrush>
+        <DrawingBrush x:Key="GlassBackdrop" Viewbox="0,0,1,1" ViewboxUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Geometry="M0,0 H1 V1 H0 Z">
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#E3EAFF" Offset="0" />
+                                <GradientStop Color="#DEF0FA" Offset="0.5" />
+                                <GradientStop Color="#E8E6FF" Offset="1" />
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M0,0 H1 V1 H0 Z">
+                        <GeometryDrawing.Brush>
+                            <RadialGradientBrush Center="0.12,0.36" GradientOrigin="0.12,0.36" RadiusX="0.58" RadiusY="0.9">
+                                <GradientStop Color="#ADC3F1" Offset="0" />
+                                <GradientStop Color="#91AFCAF5" Offset="0.58" />
+                                <GradientStop Color="#00AFCDF5" Offset="1" />
+                            </RadialGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M0,0 H1 V1 H0 Z">
+                        <GeometryDrawing.Brush>
+                            <RadialGradientBrush Center="1,0.02" GradientOrigin="1,0.02" RadiusX="0.74" RadiusY="0.97">
+                                <GradientStop Color="#CBC4F6" Offset="0" />
+                                <GradientStop Color="#66D3C7FF" Offset="0.52" />
+                                <GradientStop Color="#00D3C7FF" Offset="1" />
+                            </RadialGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M0,0 H1 V1 H0 Z">
+                        <GeometryDrawing.Brush>
+                            <RadialGradientBrush Center="0.47,1.06" GradientOrigin="0.47,1.06" RadiusX="0.65" RadiusY="0.66">
+                                <GradientStop Color="#B9E8ED" Offset="0" />
+                                <GradientStop Color="#55ABE7F0" Offset="0.56" />
+                                <GradientStop Color="#00ABE7F0" Offset="1" />
+                            </RadialGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <FontFamily x:Key="UiFont">Segoe UI, Microsoft YaHei UI</FontFamily>
+
+        <CubicEase x:Key="GlassEase" EasingMode="EaseOut" />
+        <Storyboard x:Key="GlassEnter" FillBehavior="Stop">
+            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.64" To="1"
+                             Duration="0:0:0.19" EasingFunction="{StaticResource GlassEase}" />
+            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                             From="6" To="0" Duration="0:0:0.19" EasingFunction="{StaticResource GlassEase}" />
+        </Storyboard>
+        <Storyboard x:Key="HoverEnter" FillBehavior="Stop">
+            <DoubleAnimation Storyboard.TargetName="HoverTint" Storyboard.TargetProperty="Opacity"
+                             From="0" To="1" Duration="0:0:0.13" EasingFunction="{StaticResource GlassEase}" />
+        </Storyboard>
+        <Storyboard x:Key="HoverExit" FillBehavior="Stop">
+            <DoubleAnimation Storyboard.TargetName="HoverTint" Storyboard.TargetProperty="Opacity"
+                             From="1" To="0" Duration="0:0:0.17" EasingFunction="{StaticResource GlassEase}" />
+        </Storyboard>
+        <Storyboard x:Key="SelectionEnter" FillBehavior="Stop">
+            <DoubleAnimation Storyboard.TargetName="SelectionTint" Storyboard.TargetProperty="Opacity"
+                             From="0.25" To="1" Duration="0:0:0.17" EasingFunction="{StaticResource GlassEase}" />
+        </Storyboard>
+
+        <Style TargetType="Window">
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="Background" Value="{StaticResource GlassBackdrop}" />
+            <Setter Property="UseLayoutRounding" Value="True" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+        </Style>
+
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource GlassSurface}" />
+            <Setter Property="BorderBrush" Value="{StaticResource GlassRim}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+        </Style>
+        <Style x:Key="GlassDialogCard" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="RenderTransform">
+                <Setter.Value><TranslateTransform /></Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsVisible, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <MultiDataTrigger.EnterActions>
+                        <BeginStoryboard Storyboard="{StaticResource GlassEnter}" />
+                    </MultiDataTrigger.EnterActions>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="13,7" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Background" Value="{StaticResource GlassSurface}" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="BorderBrush" Value="{StaticResource GlassRim}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Grid x:Name="Visual" RenderTransformOrigin="0.5,0.5">
+                                <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
+                                <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" />
+                                <Border x:Name="HoverTint" Background="#27FFFFFF" BorderBrush="#D4FFFFFF" BorderThickness="1"
+                                        CornerRadius="10" Opacity="0" IsHitTestVisible="False" />
+                                <Border x:Name="PressTint" Background="#18324686" CornerRadius="10"
+                                        Opacity="0" IsHitTestVisible="False" />
+                                <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Grid>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HoverTint" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions><BeginStoryboard Storyboard="{StaticResource HoverEnter}" /></MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HoverExit}" /></MultiDataTrigger.ExitActions>
+                            </MultiDataTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="PressTint" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Visual" Duration="0:0:0.08" To="0.975"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" />
+                                            <DoubleAnimation Storyboard.TargetName="Visual" Duration="0:0:0.08" To="0.975"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard FillBehavior="Stop">
+                                            <DoubleAnimation Storyboard.TargetName="Visual" Duration="0:0:0.14" To="1"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                             EasingFunction="{StaticResource GlassEase}" />
+                                            <DoubleAnimation Storyboard.TargetName="Visual" Duration="0:0:0.14" To="1"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                             EasingFunction="{StaticResource GlassEase}" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.ExitActions>
+                            </MultiDataTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource GlassFocus}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Visual" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource GlassPrimary}" />
+            <Setter Property="Foreground" Value="{StaticResource White}" />
+            <Setter Property="BorderBrush" Value="{StaticResource GlassPrimaryRim}" />
+        </Style>
+        <Style x:Key="StopButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource RedLight}" />
+            <Setter Property="Foreground" Value="{StaticResource Red}" />
+            <Setter Property="BorderBrush" Value="{StaticResource GlassRim}" />
+        </Style>
+        <Style x:Key="SidebarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource SidebarText}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="7,5" />
+            <Setter Property="MinHeight" Value="30" />
+        </Style>
+
+        <Style x:Key="GlassEntry" TargetType="Control">
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="{StaticResource GlassInset}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource GlassPopupEdge}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource GlassFocus}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.6" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <ControlTemplate x:Key="GlassEntryTemplate" TargetType="Control">
+            <Border x:Name="Outline" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                <ScrollViewer x:Name="PART_ContentHost" Focusable="False" />
+            </Border>
+            <ControlTemplate.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource Self}}" Value="True" />
+                        <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <MultiDataTrigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard FillBehavior="Stop">
+                                <DoubleAnimation Storyboard.TargetName="Outline" Storyboard.TargetProperty="(Border.BorderBrush).(Brush.Opacity)"
+                                                 From="0.45" To="1" Duration="0:0:0.16" EasingFunction="{StaticResource GlassEase}" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </MultiDataTrigger.EnterActions>
+                </MultiDataTrigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+        <Style TargetType="TextBox" BasedOn="{StaticResource GlassEntry}">
+            <Setter Property="SelectionBrush" Value="{StaticResource GlassHover}" />
+            <Setter Property="Template" Value="{StaticResource GlassEntryTemplate}" />
+        </Style>
+        <Style TargetType="PasswordBox" BasedOn="{StaticResource GlassEntry}">
+            <Setter Property="SelectionBrush" Value="{StaticResource GlassHover}" />
+            <Setter Property="Template" Value="{StaticResource GlassEntryTemplate}" />
+        </Style>
+
+        <Style TargetType="ComboBox" BasedOn="{StaticResource GlassEntry}">
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press" Cursor="Hand"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="1" CornerRadius="9">
+                                            <Path x:Name="Chevron" Data="M0,0 L4,4 8,0" RenderTransformOrigin="0.5,0.5"
+                                                  Stroke="{StaticResource Blue}" StrokeThickness="1.5" StrokeLineJoin="Round"
+                                                  HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <Path.RenderTransform><RotateTransform /></Path.RenderTransform>
+                                            </Path>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Chevron" Property="RenderTransform">
+                                                    <Setter.Value><RotateTransform Angle="180" /></Setter.Value>
+                                                </Setter>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              IsHitTestVisible="False" Margin="10,4,29,4" ClipToBounds="True" />
+                            <Popup x:Name="PART_Popup" Placement="Bottom" PlacementTarget="{Binding ElementName=Toggle}"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False"
+                                   PopupAnimation="{DynamicResource {x:Static SystemParameters.ComboBoxPopupAnimationKey}}"
+                                   VerticalOffset="4">
+                                <Border Background="{StaticResource GlassPopup}" BorderBrush="{StaticResource GlassPopupEdge}"
+                                        BorderThickness="1" CornerRadius="10" Padding="4"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    <ScrollViewer CanContentScroll="True" HorizontalScrollBarVisibility="Disabled"
+                                                  VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter x:Name="ItemsPresenter" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Padding" Value="9,6" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Item" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Item" Property="Background" Value="{StaticResource BlueLight}" />
+                                <Setter Property="Foreground" Value="{StaticResource BlueInk}" />
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Item" Property="Background" Value="{StaticResource HistorySelection}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HistoryItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="9,9" />
+            <Setter Property="Margin" Value="0,0,0,3" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Item" Background="Transparent" BorderThickness="1" BorderBrush="Transparent"
+                                CornerRadius="11">
+                            <Grid>
+                                <Border x:Name="HoverTint" Background="#75FFFFFF" CornerRadius="10" Opacity="0" />
+                                <Border x:Name="SelectionTint" Background="{StaticResource HistorySelection}"
+                                        BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="10" Opacity="0" />
+                                <Border x:Name="Marker" Background="{StaticResource Blue}" Width="3" Height="18"
+                                        Margin="0,0,0,0" CornerRadius="1.5" HorizontalAlignment="Left" Visibility="Collapsed" />
+                                <ContentPresenter Margin="{TemplateBinding Padding}" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HoverTint" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="SelectionTint" Property="Opacity" Value="1" />
+                                <Setter TargetName="Marker" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{StaticResource BlueInk}" />
+                            </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions><BeginStoryboard Storyboard="{StaticResource HoverEnter}" /></MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HoverExit}" /></MultiDataTrigger.ExitActions>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions><BeginStoryboard Storyboard="{StaticResource SelectionEnter}" /></MultiDataTrigger.EnterActions>
+                            </MultiDataTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Item" Property="BorderBrush" Value="{StaticResource GlassFocus}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="WorkspaceTab" TargetType="TabItem">
+            <Setter Property="Padding" Value="11,6" />
+            <Setter Property="Foreground" Value="{StaticResource Muted}" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border Background="Transparent" Padding="0,6,6,5">
+                            <Grid>
+                                <Border x:Name="HoverTint" Background="#84FFFFFF" CornerRadius="9" Opacity="0" />
+                                <Border x:Name="SelectionTint" Background="{StaticResource HistorySelection}"
+                                        BorderBrush="{StaticResource GlassRim}" BorderThickness="1" CornerRadius="9" Opacity="0" />
+                                <Border x:Name="FocusRing" BorderThickness="1" CornerRadius="9">
+                                    <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                                                      TextElement.Foreground="{TemplateBinding Foreground}"
+                                                      Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HoverTint" Property="Opacity" Value="1" />
+                                <Setter Property="Foreground" Value="{StaticResource BlueInk}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="SelectionTint" Property="Opacity" Value="1" />
+                                <Setter Property="Foreground" Value="{StaticResource BlueInk}" />
+                            </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions><BeginStoryboard Storyboard="{StaticResource HoverEnter}" /></MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions><BeginStoryboard Storyboard="{StaticResource HoverExit}" /></MultiDataTrigger.ExitActions>
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions><BeginStoryboard Storyboard="{StaticResource SelectionEnter}" /></MultiDataTrigger.EnterActions>
+                            </MultiDataTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="BorderBrush" Value="{StaticResource GlassFocus}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Expander">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton x:Name="HeaderSite" HorizontalAlignment="Left" Cursor="Hand"
+                                          Padding="6,3" Foreground="{TemplateBinding Foreground}"
+                                          Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="HeaderFrame" Background="Transparent" CornerRadius="7"
+                                                BorderThickness="1" Padding="{TemplateBinding Padding}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path x:Name="Chevron" Data="M0,0 L4,4 8,0" Stroke="{StaticResource Blue}"
+                                                      StrokeThickness="1.5" StrokeLineJoin="Round" Margin="0,0,7,0"
+                                                      VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                                    <Path.RenderTransform><RotateTransform /></Path.RenderTransform>
+                                                </Path>
+                                                <ContentPresenter RecognizesAccessKey="True" />
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="HeaderFrame" Property="Background" Value="{StaticResource GlassInset}" />
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="HeaderFrame" Property="BorderBrush" Value="{StaticResource GlassFocus}" />
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Chevron" Property="RenderTransform">
+                                                    <Setter.Value><RotateTransform Angle="180" /></Setter.Value>
+                                                </Setter>
+                                            </Trigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                    <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <MultiDataTrigger.EnterActions>
+                                                    <BeginStoryboard>
+                                                        <Storyboard FillBehavior="Stop">
+                                                            <DoubleAnimation Storyboard.TargetName="Chevron"
+                                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                             From="0" To="180" Duration="0:0:0.15" EasingFunction="{StaticResource GlassEase}" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </MultiDataTrigger.EnterActions>
+                                                <MultiDataTrigger.ExitActions>
+                                                    <BeginStoryboard>
+                                                        <Storyboard FillBehavior="Stop">
+                                                            <DoubleAnimation Storyboard.TargetName="Chevron"
+                                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                             From="180" To="0" Duration="0:0:0.15" EasingFunction="{StaticResource GlassEase}" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </MultiDataTrigger.ExitActions>
+                                            </MultiDataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}">
+                                <ContentPresenter.RenderTransform><TranslateTransform /></ContentPresenter.RenderTransform>
+                            </ContentPresenter>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsExpanded, RelativeSource={RelativeSource Self}}" Value="True" />
+                                    <Condition Binding="{Binding Path=(SystemParameters.ClientAreaAnimation)}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard FillBehavior="Stop">
+                                            <DoubleAnimation Storyboard.TargetName="ExpandSite" Storyboard.TargetProperty="Opacity"
+                                                             From="0.45" To="1" Duration="0:0:0.18" EasingFunction="{StaticResource GlassEase}" />
+                                            <DoubleAnimation Storyboard.TargetName="ExpandSite"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                                             From="-4" To="0" Duration="0:0:0.18" EasingFunction="{StaticResource GlassEase}" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.EnterActions>
+                            </MultiDataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ContextMenu">
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="Padding" Value="5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{StaticResource GlassPopup}" BorderBrush="{StaticResource GlassPopupEdge}"
+                                BorderThickness="1" CornerRadius="11" Padding="{TemplateBinding Padding}">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="MenuItem">
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="MenuSurface" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="7">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}"
+                                           Foreground="{StaticResource Muted}" Margin="12,0,0,0"
+                                           x:Name="Gesture" />
+                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="InputGestureText" Value="">
+                                <Setter TargetName="Gesture" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="MenuSurface" Property="Background" Value="{StaticResource HistorySelection}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="MenuSurface" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ToolTip">
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="9,6" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{StaticResource GlassPopup}" BorderBrush="{StaticResource GlassPopupEdge}"
+                                BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Application.Resources>
+</Application>

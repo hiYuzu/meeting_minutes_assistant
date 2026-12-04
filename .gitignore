@@ -1,0 +1,18 @@
+# 默认忽略，只提交构建所需的文件和 README.md。
+*
+!/.gitignore
+!/README.md
+!/MeetingMinutesAssistant.csproj
+!/*.cs
+!/*.xaml
+
+!/Audio/
+!/Audio/*.cs
+!/Services/
+!/Services/*.cs
+!/Storage/
+!/Storage/*.cs
+
+!/Assets/
+!/Assets/MeetingMinutes.ico
+!/Assets/MeetingMinutes.png
