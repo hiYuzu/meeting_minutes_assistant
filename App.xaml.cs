@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 
 namespace MeetingMinutesAssistant;
@@ -18,9 +21,31 @@ public partial class App : Application
             return;
         }
 
+        var settings = AppSettings.Load(out var settingsWarning);
         var floatingRecorder = new FloatingRecorderWindow();
-        MainWindow = new MainWindow(floatingRecorder);
+        MainWindow = new MainWindow(floatingRecorder, settings, settingsWarning);
         floatingRecorder.Show();
+        if (!string.IsNullOrWhiteSpace(settings.TencentMeetingPath))
+            StartTencentMeeting(floatingRecorder, settings.TencentMeetingPath);
+    }
+
+    private static void StartTencentMeeting(Window owner, string path)
+    {
+        try
+        {
+            if (AppSettings.IsExecutablePath(path))
+            {
+                using var process = Process.Start(new ProcessStartInfo(path)
+                {
+                    UseShellExecute = true,
+                    WorkingDirectory = Path.GetDirectoryName(path)!
+                });
+                return;
+            }
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or ArgumentException) { }
+
+        NoticeWindow.Inform(owner, "腾讯会议启动失败", "请在「设置」中检查腾讯会议程序路径。");
     }
 
     protected override void OnExit(ExitEventArgs e)

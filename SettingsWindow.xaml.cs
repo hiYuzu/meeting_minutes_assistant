@@ -16,6 +16,7 @@ public partial class SettingsWindow : Window
         Settings = settings;
         ApiKeyBox.Password = settings.ApiKey;
         DocumentDirectory.Text = settings.DocumentDirectory;
+        TencentMeetingPath.Text = settings.TencentMeetingPath ?? "";
         Loaded += (_, _) => ApiKeyBox.Focus();
     }
 
@@ -27,6 +28,13 @@ public partial class SettingsWindow : Window
             dialog.InitialDirectory = directory;
         if (dialog.ShowDialog(this) == true)
             DocumentDirectory.Text = dialog.FolderName;
+    }
+
+    private void OnBrowseTencentMeeting(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Title = "选择腾讯会议程序", Filter = "应用程序 (*.exe)|*.exe" };
+        if (dialog.ShowDialog(this) == true)
+            TencentMeetingPath.Text = dialog.FileName;
     }
 
     private void OnSave(object sender, RoutedEventArgs e)
@@ -45,9 +53,17 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var tencentMeetingPath = Environment.ExpandEnvironmentVariables(TencentMeetingPath.Text.Trim().Trim('"'));
+        if (tencentMeetingPath.Length > 0 && !AppSettings.IsExecutablePath(tencentMeetingPath))
+        {
+            ShowError("请选择腾讯会议的 .exe 程序文件，或留空关闭联动。");
+            return;
+        }
+
         try
         {
-            var settings = new AppSettings(key, Path.GetFullPath(directory));
+            var settings = new AppSettings(key, Path.GetFullPath(directory),
+                tencentMeetingPath.Length == 0 ? null : Path.GetFullPath(tencentMeetingPath));
             settings.Save();
             Settings = settings;
             DialogResult = true;

@@ -44,14 +44,15 @@ public partial class MainWindow : Window
     private long _elapsedMs;
     private ConcurrentDictionary<string, byte>? _createdDuringHistoryLoad = new(StringComparer.OrdinalIgnoreCase);
 
-    internal MainWindow(FloatingRecorderWindow floatingRecorder)
+    internal MainWindow(FloatingRecorderWindow floatingRecorder, AppSettings settings, string? settingsWarning)
     {
         InitializeComponent();
         _floatingRecorder = floatingRecorder;
         _floatingRecorder.ToggleRecordingRequested += OnFloatingRecordingToggle;
         _floatingRecorder.OpenMainWindowRequested += (_, _) => ShowMainWindow();
         _floatingRecorder.ExitRequested += (_, _) => RequestExit();
-        _settings = AppSettings.Load(out _settingsWarning);
+        _settings = settings;
+        _settingsWarning = settingsWarning;
         HistoryList.ItemsSource = _history;
         TranscriptList.ItemsSource = _transcript;
         HistoryEmpty.Text = "正在加载会议记录…";
