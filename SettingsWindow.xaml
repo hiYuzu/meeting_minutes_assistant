@@ -17,11 +17,11 @@
                     <TextBox x:Name="DocumentDirectory" AutomationProperties.Name="纪要目录" />
                 </DockPanel>
 
-                <Label Content="会议软件程序路径" Target="{Binding ElementName=TencentMeetingPath}" Padding="0,0,0,7"
+                <Label Content="会议软件程序路径" Target="{Binding ElementName=MeetingSoftwarePath}" Padding="0,0,0,7"
                        Foreground="{StaticResource Ink}" FontSize="16" FontWeight="SemiBold" />
                 <DockPanel LastChildFill="True">
-                    <Button DockPanel.Dock="Right" Content="选择程序" Click="OnBrowseTencentMeeting" Margin="8,0,0,0" />
-                    <TextBox x:Name="TencentMeetingPath" AutomationProperties.Name="会议软件程序路径" />
+                    <Button DockPanel.Dock="Right" Content="选择程序" Click="OnBrowseMeetingSoftware" Margin="8,0,0,0" />
+                    <TextBox x:Name="MeetingSoftwarePath" AutomationProperties.Name="会议软件程序路径" />
                 </DockPanel>
                 <Border x:Name="ErrorNotice" Background="{StaticResource RedLight}" CornerRadius="10"
                         Margin="0,12,0,0" Padding="10,8" Visibility="Collapsed">

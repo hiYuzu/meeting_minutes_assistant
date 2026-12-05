@@ -2,12 +2,15 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MeetingMinutesAssistant;
 
-internal sealed record AppSettings(string ApiKey, string DocumentDirectory, string? TencentMeetingPath = null)
+internal sealed record AppSettings(string ApiKey, string DocumentDirectory, string? MeetingSoftwarePath = null)
 {
-    private sealed record SettingsFile(string? ProtectedApiKey, string DocumentDirectory, string? TencentMeetingPath = null);
+    // Keep the JSON key used by existing installations.
+    private sealed record SettingsFile(string? ProtectedApiKey, string DocumentDirectory,
+        [property: JsonPropertyName("tencentMeetingPath")] string? MeetingSoftwarePath = null);
 
     public static string LocalDirectory { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MeetingMinutesAssistant");
@@ -42,21 +45,21 @@ internal sealed record AppSettings(string ApiKey, string DocumentDirectory, stri
         if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
             directory = DefaultDocuments;
 
-        var tencentMeetingPath = settings?.TencentMeetingPath;
+        var meetingSoftwarePath = settings?.MeetingSoftwarePath;
         if (string.IsNullOrEmpty(settings?.ProtectedApiKey))
-            return new AppSettings("", directory, tencentMeetingPath);
+            return new AppSettings("", directory, meetingSoftwarePath);
 
         try
         {
             var key = ProtectedData.Unprotect(
                 Convert.FromBase64String(settings.ProtectedApiKey), null, DataProtectionScope.CurrentUser);
-            try { return new AppSettings(Encoding.UTF8.GetString(key), directory, tencentMeetingPath); }
+            try { return new AppSettings(Encoding.UTF8.GetString(key), directory, meetingSoftwarePath); }
             finally { CryptographicOperations.ZeroMemory(key); }
         }
         catch (Exception error) when (error is CryptographicException or FormatException)
         {
             warning = "本机无法读取已保存的 API Key。请在设置中重新填写。";
-            return new AppSettings("", directory, tencentMeetingPath);
+            return new AppSettings("", directory, meetingSoftwarePath);
         }
     }
 
@@ -75,6 +78,6 @@ internal sealed record AppSettings(string ApiKey, string DocumentDirectory, stri
             finally { CryptographicOperations.ZeroMemory(key); }
         }
 
-        LocalFiles.WriteJson(FilePath, new SettingsFile(protectedKey, DocumentDirectory, TencentMeetingPath));
+        LocalFiles.WriteJson(FilePath, new SettingsFile(protectedKey, DocumentDirectory, MeetingSoftwarePath));
     }
 }

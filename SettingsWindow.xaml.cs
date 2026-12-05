@@ -16,7 +16,7 @@ public partial class SettingsWindow : Window
         Settings = settings;
         ApiKeyBox.Password = settings.ApiKey;
         DocumentDirectory.Text = settings.DocumentDirectory;
-        TencentMeetingPath.Text = settings.TencentMeetingPath ?? "";
+        MeetingSoftwarePath.Text = settings.MeetingSoftwarePath ?? "";
         Loaded += (_, _) => ApiKeyBox.Focus();
     }
 
@@ -30,11 +30,11 @@ public partial class SettingsWindow : Window
             DocumentDirectory.Text = dialog.FolderName;
     }
 
-    private void OnBrowseTencentMeeting(object sender, RoutedEventArgs e)
+    private void OnBrowseMeetingSoftware(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = "选择腾讯会议程序", Filter = "应用程序 (*.exe)|*.exe" };
+        var dialog = new OpenFileDialog { Title = "选择会议软件程序", Filter = "应用程序 (*.exe)|*.exe" };
         if (dialog.ShowDialog(this) == true)
-            TencentMeetingPath.Text = dialog.FileName;
+            MeetingSoftwarePath.Text = dialog.FileName;
     }
 
     private void OnSave(object sender, RoutedEventArgs e)
@@ -53,17 +53,17 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var tencentMeetingPath = Environment.ExpandEnvironmentVariables(TencentMeetingPath.Text.Trim().Trim('"'));
-        if (tencentMeetingPath.Length > 0 && !AppSettings.IsExecutablePath(tencentMeetingPath))
+        var meetingSoftwarePath = Environment.ExpandEnvironmentVariables(MeetingSoftwarePath.Text.Trim().Trim('"'));
+        if (meetingSoftwarePath.Length > 0 && !AppSettings.IsExecutablePath(meetingSoftwarePath))
         {
-            ShowError("请选择腾讯会议的 .exe 程序文件，或留空关闭联动。");
+            ShowError("请选择会议软件的 .exe 程序文件，或留空关闭联动。");
             return;
         }
 
         try
         {
             var settings = new AppSettings(key, Path.GetFullPath(directory),
-                tencentMeetingPath.Length == 0 ? null : Path.GetFullPath(tencentMeetingPath));
+                meetingSoftwarePath.Length == 0 ? null : Path.GetFullPath(meetingSoftwarePath));
             settings.Save();
             Settings = settings;
             DialogResult = true;

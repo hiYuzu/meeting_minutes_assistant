@@ -25,11 +25,11 @@ public partial class App : Application
         var floatingRecorder = new FloatingRecorderWindow();
         MainWindow = new MainWindow(floatingRecorder, settings, settingsWarning);
         floatingRecorder.Show();
-        if (!string.IsNullOrWhiteSpace(settings.TencentMeetingPath))
-            StartTencentMeeting(floatingRecorder, settings.TencentMeetingPath);
+        if (!string.IsNullOrWhiteSpace(settings.MeetingSoftwarePath))
+            StartMeetingSoftware(floatingRecorder, settings.MeetingSoftwarePath);
     }
 
-    private static void StartTencentMeeting(Window owner, string path)
+    private static void StartMeetingSoftware(Window owner, string path)
     {
         try
         {
@@ -45,7 +45,7 @@ public partial class App : Application
         }
         catch (Exception error) when (error is Win32Exception or InvalidOperationException or ArgumentException) { }
 
-        NoticeWindow.Inform(owner, "腾讯会议启动失败", "请在「设置」中检查腾讯会议程序路径。");
+        NoticeWindow.Inform(owner, "会议软件启动失败", "请在「设置」中检查会议软件程序路径。");
     }
 
     protected override void OnExit(ExitEventArgs e)
