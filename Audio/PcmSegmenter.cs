@@ -7,7 +7,7 @@ internal sealed class PcmSegmenter(AudioTrack track, Action<AudioClip> publish)
 {
     public const int SampleRate = 16_000;
     private const int BytesPerMs = SampleRate * sizeof(short) / 1000;
-    private const int QuietMs = 950;
+    public const int QuietMs = 950;
     private const int MaxClipMs = 18_000;
     private const double VoiceRms = 0.0018;
     private static readonly byte[] GapSilence = new byte[QuietMs * BytesPerMs];
@@ -20,21 +20,8 @@ internal sealed class PcmSegmenter(AudioTrack track, Action<AudioClip> publish)
     private long _lastVoiceMs;
     private double _level;
 
-    public void Push(ReadOnlySpan<byte> packet, bool stereo, long startMs)
-    {
-        var samples = MemoryMarshal.Cast<byte, short>(packet);
-        if (!stereo)
-        {
-            PushMono(samples, startMs);
-            return;
-        }
-
-        var frames = samples.Length / 2;
-        Span<short> mono = frames <= 2048 ? stackalloc short[frames] : new short[frames];
-        for (var i = 0; i < frames; i++)
-            mono[i] = (short)((samples[2 * i] + samples[2 * i + 1]) / 2);
-        PushMono(mono, startMs);
-    }
+    public long EndMs => Volatile.Read(ref _endMs);
+    public long LastVoiceMs => Volatile.Read(ref _lastVoiceMs);
 
     public double Level(long nowMs) =>
         nowMs - Volatile.Read(ref _endMs) > 250 ? 0 : Volatile.Read(ref _level);
@@ -51,10 +38,13 @@ internal sealed class PcmSegmenter(AudioTrack track, Action<AudioClip> publish)
     public void Finish()
     {
         lock (_gate)
+        {
             Emit();
+            _leadLength = 0;
+        }
     }
 
-    private void PushMono(ReadOnlySpan<short> samples, long startMs)
+    public void Push(ReadOnlySpan<short> samples, long startMs)
     {
         if (samples.IsEmpty)
             return;
@@ -96,7 +86,7 @@ internal sealed class PcmSegmenter(AudioTrack track, Action<AudioClip> publish)
 
             _pcm.Write(bytes);
             if (voice)
-                _lastVoiceMs = _endMs;
+                Volatile.Write(ref _lastVoiceMs, _endMs);
             if (_pcm.Length >= MaxClipMs * BytesPerMs)
                 Emit();
         }

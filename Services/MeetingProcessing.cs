@@ -107,8 +107,7 @@ internal sealed class TranscriptionRun
             var text = await _api.TranscribeAsync(_store.WavePath(clip), _cancellation).ConfigureAwait(false);
             var line = _store.SaveTranscript(clip, text);
             Interlocked.Increment(ref _recognized);
-            if (line.Text.Length > 0)
-                _liveText(line);
+            _liveText(line);
             return true;
         }
         catch (DeepSeekException error)

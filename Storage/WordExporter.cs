@@ -16,8 +16,7 @@ internal static class WordExporter
         main.AddNewPart<StyleDefinitionsPart>().Styles = new Styles(
             Style("Normal", "正文", "24"),
             Style("Title", "标题", "38", after: "200", bold: true, keepNext: true),
-            Style("Heading1", "标题 1", "30", before: "260", bold: true, keepNext: true, heading: true),
-            Style("MeetingLabel", "记录信息", "21", before: "80", after: "45", keepNext: true));
+            Style("Heading1", "标题 1", "30", before: "260", bold: true, keepNext: true, heading: true));
         main.AddNewPart<NumberingDefinitionsPart>().Numbering = new Numbering(
             new AbstractNum(new MultiLevelType { Val = MultiLevelValues.SingleLevel },
                 new Level(
@@ -62,16 +61,6 @@ internal static class WordExporter
                 ? $"待处理：{meeting.Pending.Count} 段音频尚未转写。"
                 : meeting.Transcript.Count > 0 ? "待处理：会议纪要尚未生成。" : "未识别到发言。";
             body.Append(Paragraph("Normal", note));
-        }
-
-        if (meeting.Transcript.Count > 0)
-        {
-            body.Append(Paragraph("Heading1", "转写记录"));
-            foreach (var line in meeting.Transcript)
-            {
-                body.Append(Paragraph("MeetingLabel", $"{line.Time}    {line.Source}"));
-                body.Append(Paragraph("Normal", line.Text));
-            }
         }
 
         body.Append(new SectionProperties(

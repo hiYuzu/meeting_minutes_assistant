@@ -36,6 +36,10 @@ internal sealed class MeetingStore : INotifyPropertyChanged
     private string RecordId => Path.GetFileName(_folder);
     private string InfoPath => Path.Combine(_folder, "meeting.json");
     private string MinutesPath => Path.Combine(_folder, "minutes.json");
+    private const string RecordingFileName = "recording.wav";
+    private const string LiveSummariesFileName = "live-summaries.json";
+    public string RecordingPath => Path.Combine(_folder, RecordingFileName);
+    private string LiveSummariesPath => Path.Combine(_folder, LiveSummariesFileName);
     private const string TimingFileName = "processing-timing.json";
     private string TimingPath => Path.Combine(_folder, TimingFileName);
     private string RenamePath => Path.Combine(_folder, "rename.json");
@@ -198,7 +202,7 @@ internal sealed class MeetingStore : INotifyPropertyChanged
         {
             var name = Path.GetFileName(path);
             var extension = Path.GetExtension(path);
-            if (name is "minutes.json" or "rename.json" or TimingFileName
+            if (name is "minutes.json" or "rename.json" or TimingFileName or RecordingFileName or LiveSummariesFileName
                 || (extension is ".wav" or ".txt" && ClipId.TryParse(Path.GetFileNameWithoutExtension(path), out _))
                 || IsTemporaryFile(name))
                 File.Delete(path);
@@ -295,9 +299,14 @@ internal sealed class MeetingStore : INotifyPropertyChanged
             LocalFiles.TryDelete(RenamePath);
     }
 
-    public void End(DateTimeOffset end, string? notice)
+    public void End(DateTimeOffset end, string? notice, long durationMs)
     {
-        var updated = Info with { EndedAt = end < Info.StartedAt ? Info.StartedAt : end, RecordingNotice = notice };
+        var updated = Info with
+        {
+            EndedAt = end < Info.StartedAt ? Info.StartedAt : end,
+            RecordedDurationMs = durationMs,
+            RecordingNotice = notice
+        };
         LocalFiles.WriteJson(InfoPath, updated);
         Info = updated;
     }
@@ -319,6 +328,17 @@ internal sealed class MeetingStore : INotifyPropertyChanged
     }
 
     public void SaveMinutes(Minutes minutes) => LocalFiles.WriteJson(MinutesPath, minutes);
+
+    public void SaveLiveSummaries(LiveSummarySection[] sections) => LocalFiles.WriteJson(LiveSummariesPath, sections);
+
+    private LiveSummarySection[] ReadLiveSummaries()
+    {
+        try { return File.Exists(LiveSummariesPath) ? LocalFiles.ReadJson<LiveSummarySection[]>(LiveSummariesPath) ?? [] : []; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return [];
+        }
+    }
 
     public void SaveTiming(ProcessingTiming timing)
     {
@@ -370,7 +390,7 @@ internal sealed class MeetingStore : INotifyPropertyChanged
                 && textFiles.All(id => documentTime >= File.GetLastWriteTimeUtc(TextPath(id)))
                 && pending.All(id => documentTime >= File.GetLastWriteTimeUtc(WavePath(id)));
         }
-        return new MeetingSnapshot(Info, pending, transcript, minutes, current, ReadTiming());
+        return new MeetingSnapshot(Info, pending, transcript, minutes, current, ReadTiming(), ReadLiveSummaries());
     }
 
     public void EndInterrupted()
@@ -378,7 +398,7 @@ internal sealed class MeetingStore : INotifyPropertyChanged
         if (Info.DurationMs is not null)
             return;
         var lastMs = ListClips("*.wav").Concat(ListClips("*.txt")).Select(clip => clip.EndMs).DefaultIfEmpty().Max();
-        End(Info.StartedAt.AddMilliseconds(lastMs), "录音上次未正常结束，文档基于已保存的分段。");
+        End(Info.StartedAt.AddMilliseconds(lastMs), "录音上次未正常结束，文档基于已保存的分段。", lastMs);
     }
 
     private IEnumerable<ClipId> ListClips(string pattern)

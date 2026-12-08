@@ -23,6 +23,11 @@
                     <Button DockPanel.Dock="Right" Content="选择程序" Click="OnBrowseMeetingSoftware" Margin="8,0,0,0" />
                     <TextBox x:Name="MeetingSoftwarePath" AutomationProperties.Name="会议软件程序路径" />
                 </DockPanel>
+
+                <CheckBox x:Name="SaveRecording" Content="录音文件独立保存" Margin="0,17,0,0"
+                          ToolTip="结束录音后保留完整 WAV，可从该场会议记录打开。" />
+                <CheckBox x:Name="LiveSummaryEnabled" Content="实时总结" Margin="0,10,0,0"
+                          ToolTip="录音期间由 DeepSeek 按转写进度生成并修订阶段总结。" />
                 <Border x:Name="ErrorNotice" Background="{StaticResource RedLight}" CornerRadius="10"
                         Margin="0,12,0,0" Padding="10,8" Visibility="Collapsed">
                     <TextBlock x:Name="ErrorText" Foreground="{StaticResource Red}" TextWrapping="Wrap" />

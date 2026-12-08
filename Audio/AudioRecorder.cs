@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -12,15 +13,22 @@ internal sealed class AudioRecorder
     public const string DefaultDeviceLabel = "Windows 默认设备";
     private const int DeviceNotFound = unchecked((int)0x80070490);
     private const int DeviceInvalidated = unchecked((int)0x88890004);
+    private readonly object _gate = new();
     private readonly Lane _playback;
     private readonly Lane _microphone;
+    private readonly Action<long>? _endSummarySection;
     private Timer? _flushTimer;
     private long _origin;
     private long _origin100Ns;
-    private int _stopping;
+    private long _recordedMs;
+    private long _sectionStartMs;
+    private bool _stopping;
+    private RecordingArchive? _archive;
 
-    public AudioRecorder(string? playbackId, string? microphoneId, Action<AudioClip> publish)
+    public AudioRecorder(string? playbackId, string? microphoneId, Action<AudioClip> publish,
+        Action<long>? endSummarySection = null)
     {
+        _endSummarySection = endSummarySection;
         using var devices = new MMDeviceEnumerator();
         _playback = CreateLane(devices, playbackId, AudioTrack.Playback, publish);
         try
@@ -36,11 +44,16 @@ internal sealed class AudioRecorder
     }
 
     public event Action<string>? Faulted;
-    public long ElapsedMs => _origin == 0 ? 0 : (long)Stopwatch.GetElapsedTime(_origin).TotalMilliseconds;
-    public double PlaybackLevel => _playback.Segmenter.Level(ElapsedMs);
-    public double MicrophoneLevel => _microphone.Segmenter.Level(ElapsedMs);
+    public long ElapsedMs { get { lock (_gate) return CaptureElapsedMs; } }
+    public bool IsPaused { get { lock (_gate) return _origin == 0; } }
+    public double PlaybackLevel => IsPaused ? 0 : _playback.Segmenter.Level(ElapsedMs);
+    public double MicrophoneLevel => IsPaused ? 0 : _microphone.Segmenter.Level(ElapsedMs);
     public AudioDeviceOption PlaybackDevice => _playback.Option;
     public AudioDeviceOption MicrophoneDevice => _microphone.Option;
+    public string? ArchiveError { get; private set; }
+
+    private long CaptureElapsedMs => _recordedMs + (_origin == 0 ? 0 : (long)Stopwatch.GetElapsedTime(_origin).TotalMilliseconds);
+    private long CapturedEndMs => Math.Max(_playback.Segmenter.EndMs, _microphone.Segmenter.EndMs);
 
     public static (string Playback, string Microphone) DefaultDeviceNames()
     {
@@ -61,34 +74,117 @@ internal sealed class AudioRecorder
         return options.ToArray();
     }
 
-    public void Start()
+    public void Start(string? recordingPath)
     {
-        _origin = Stopwatch.GetTimestamp();
-        _origin100Ns = (long)(_origin * ((double)TimeSpan.TicksPerSecond / Stopwatch.Frequency));
+        if (recordingPath is not null)
+        {
+            try { _archive = new RecordingArchive(recordingPath); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { ArchiveFailed(); }
+        }
+        Resume();
+        _flushTimer = new Timer(_ => FlushQuiet(), null, 160, 160);
+    }
+
+    public void Resume()
+    {
+        lock (_gate)
+        {
+            _origin = Stopwatch.GetTimestamp();
+            _origin100Ns = (long)(_origin * ((double)TimeSpan.TicksPerSecond / Stopwatch.Frequency));
+        }
         StartLane(_playback);
         StartLane(_microphone);
-        _flushTimer = new Timer(_ =>
+    }
+
+    public Task PauseAsync()
+    {
+        lock (_gate)
         {
-            var now = ElapsedMs;
-            _playback.Segmenter.FlushQuiet(now);
-            _microphone.Segmenter.FlushQuiet(now);
-        }, null, 160, 160);
+            Freeze();
+            if (!CutSummarySection(_recordedMs, paused: true))
+                FinishSegments();
+        }
+        _playback.Recorder.StopRecording();
+        _microphone.Recorder.StopRecording();
+        return Task.WhenAll(_playback.Stopped!.Task, _microphone.Stopped!.Task);
     }
 
     public async Task StopAsync()
     {
-        Interlocked.Exchange(ref _stopping, 1);
+        lock (_gate)
+        {
+            _stopping = true;
+            Freeze();
+        }
         _playback.Recorder.StopRecording();
         _microphone.Recorder.StopRecording();
         if (_flushTimer is not null)
             await _flushTimer.DisposeAsync();
 
-        await Task.WhenAll(_playback.Recorder.DisposeAsync().AsTask(), _microphone.Recorder.DisposeAsync().AsTask());
-        _playback.Device.Dispose();
-        _microphone.Device.Dispose();
+        try
+        {
+            await Task.WhenAll(_playback.Recorder.DisposeAsync().AsTask(), _microphone.Recorder.DisposeAsync().AsTask());
+        }
+        finally
+        {
+            _playback.Device.Dispose();
+            _microphone.Device.Dispose();
+            FinishSegments();
+            if (_archive is { } archive)
+            {
+                _archive = null;
+                await Task.Run(() =>
+                {
+                    try { using (archive) archive.Save(_recordedMs); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+                    {
+                        ArchiveFailed();
+                    }
+                });
+            }
+        }
+    }
+
+    private void Freeze()
+    {
+        _recordedMs = Math.Max(CaptureElapsedMs, CapturedEndMs);
+        _origin = 0;
+    }
+
+    private void FinishSegments()
+    {
         _playback.Segmenter.Finish();
         _microphone.Segmenter.Finish();
     }
+
+    private void FlushQuiet()
+    {
+        lock (_gate)
+        {
+            if (_origin == 0)
+                return;
+
+            var now = CaptureElapsedMs;
+            _playback.Segmenter.FlushQuiet(now);
+            _microphone.Segmenter.FlushQuiet(now);
+            CutSummarySection(now);
+        }
+    }
+
+    private bool CutSummarySection(long now, bool paused = false)
+    {
+        var quietMs = now - Math.Max(_playback.Segmenter.LastVoiceMs, _microphone.Segmenter.LastVoiceMs);
+        if (_endSummarySection is null || !IsSummaryCutDue(now - _sectionStartMs, quietMs, paused))
+            return false;
+
+        FinishSegments();
+        _sectionStartMs = Math.Max(now, CapturedEndMs);
+        _endSummarySection(_sectionStartMs);
+        return true;
+    }
+
+    internal static bool IsSummaryCutDue(long sectionMs, long quietMs, bool paused = false) =>
+        sectionMs >= 24_000 || (sectionMs >= 18_000 && (paused || quietMs >= PcmSegmenter.QuietMs));
 
     private Lane CreateLane(MMDeviceEnumerator devices, string? id, AudioTrack track, Action<AudioClip> publish)
     {
@@ -107,22 +203,32 @@ internal sealed class AudioRecorder
                 builder.WithLoopbackCapture();
 
             var recorder = builder.Build();
-            var segmenter = new PcmSegmenter(track, publish);
+            var lane = new Lane(label, option, device, recorder, new PcmSegmenter(track, publish));
             recorder.DataAvailable += (data, flags, _, qpc) =>
             {
-                var now = ElapsedMs;
-                var start = (qpc - _origin100Ns) / TimeSpan.TicksPerMillisecond;
-                if (qpc <= 0 || start < -100 || start > now + 100 || (flags & AudioClientBufferFlags.TimestampError) != 0)
-                    start = now - data.Length / recorder.WaveFormat.BlockAlign * 1000L / PcmSegmenter.SampleRate;
-                segmenter.Push(data, playback, Math.Max(0, start));
+                lock (_gate)
+                {
+                    if (_origin == 0)
+                        return;
+
+                    var now = CaptureElapsedMs - _recordedMs;
+                    var start = (qpc - _origin100Ns) / TimeSpan.TicksPerMillisecond;
+                    if (qpc <= 0 || start < -100 || start > now + 100 || (flags & AudioClientBufferFlags.TimestampError) != 0)
+                        start = now - data.Length / recorder.WaveFormat.BlockAlign * 1000L / PcmSegmenter.SampleRate;
+                    PushPacket(lane.Segmenter, data, playback, _recordedMs + Math.Max(0, start));
+                }
             };
             recorder.RecordingStopped += (_, args) =>
             {
-                if (Volatile.Read(ref _stopping) == 0)
+                bool unexpected;
+                lock (_gate)
+                    unexpected = !_stopping && (_origin != 0 || args.Exception is not null);
+                lane.Stopped?.TrySetResult();
+                if (unexpected)
                     Faulted?.Invoke(AudioError(label, "录音中断", args.Exception));
             };
 
-            return new Lane(label, option, device, recorder, segmenter);
+            return lane;
         }
         catch (Exception error) when (error is COMException or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
         {
@@ -130,6 +236,40 @@ internal sealed class AudioRecorder
             throw new InvalidOperationException(AudioError(label, "设备无法打开", error), error);
         }
     }
+
+    private void PushPacket(PcmSegmenter segmenter, ReadOnlySpan<byte> data, bool playback, long startMs)
+    {
+        var samples = MemoryMarshal.Cast<byte, short>(data);
+        if (!playback)
+        {
+            PushSamples(segmenter, samples, playback, startMs);
+            return;
+        }
+
+        var frames = samples.Length / 2;
+        Span<short> mono = frames <= 2048 ? stackalloc short[frames] : new short[frames];
+        for (var frame = 0; frame < frames; frame++)
+            mono[frame] = (short)((samples[frame * 2] + samples[frame * 2 + 1]) / 2);
+        PushSamples(segmenter, mono, playback, startMs);
+    }
+
+    private void PushSamples(PcmSegmenter segmenter, ReadOnlySpan<short> samples, bool playback, long startMs)
+    {
+        if (_archive is { } archive)
+        {
+            try { archive.Append(playback, samples, startMs); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                _archive = null;
+                try { archive.Dispose(); }
+                catch (Exception closeError) when (closeError is IOException or UnauthorizedAccessException) { }
+                ArchiveFailed();
+            }
+        }
+        segmenter.Push(samples, startMs);
+    }
+
+    private void ArchiveFailed() => ArchiveError = "录音文件无法独立保存。请检查磁盘空间和本机数据目录权限。";
 
     private static string DefaultDeviceName(MMDeviceEnumerator devices, DataFlow flow)
     {
@@ -171,6 +311,7 @@ internal sealed class AudioRecorder
 
     private static void StartLane(Lane lane)
     {
+        lane.Stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try { lane.Recorder.StartRecording(); }
         catch (Exception error) when (error is COMException or InvalidOperationException or UnauthorizedAccessException)
         {
@@ -188,5 +329,8 @@ internal sealed class AudioRecorder
     }
 
     private sealed record Lane(string Label, AudioDeviceOption Option, MMDevice Device,
-        WasapiRecorder Recorder, PcmSegmenter Segmenter);
+        WasapiRecorder Recorder, PcmSegmenter Segmenter)
+    {
+        public TaskCompletionSource? Stopped { get; set; }
+    }
 }

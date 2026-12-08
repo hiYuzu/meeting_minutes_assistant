@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using NAudio.Wave;
 
 namespace MeetingMinutesAssistant;
@@ -22,7 +23,7 @@ internal static class AudioFileImporter
             var count = resampler.Read(packet);
             if (count == 0)
                 break;
-            segmenter.Push(packet.AsSpan(0, count), stereo: false, totalBytes / bytesPerMs);
+            segmenter.Push(MemoryMarshal.Cast<byte, short>(packet.AsSpan(0, count)), totalBytes / bytesPerMs);
             totalBytes += count;
         }
 

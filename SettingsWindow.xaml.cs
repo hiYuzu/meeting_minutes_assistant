@@ -17,6 +17,8 @@ public partial class SettingsWindow : Window
         ApiKeyBox.Password = settings.ApiKey;
         DocumentDirectory.Text = settings.DocumentDirectory;
         MeetingSoftwarePath.Text = settings.MeetingSoftwarePath ?? "";
+        SaveRecording.IsChecked = settings.SaveRecording;
+        LiveSummaryEnabled.IsChecked = settings.LiveSummaryEnabled;
         Loaded += (_, _) => ApiKeyBox.Focus();
     }
 
@@ -63,7 +65,8 @@ public partial class SettingsWindow : Window
         try
         {
             var settings = new AppSettings(key, Path.GetFullPath(directory),
-                meetingSoftwarePath.Length == 0 ? null : Path.GetFullPath(meetingSoftwarePath));
+                meetingSoftwarePath.Length == 0 ? null : Path.GetFullPath(meetingSoftwarePath),
+                SaveRecording.IsChecked == true, LiveSummaryEnabled.IsChecked == true);
             settings.Save();
             Settings = settings;
             DialogResult = true;

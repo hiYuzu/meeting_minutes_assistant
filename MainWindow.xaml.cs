@@ -30,13 +30,16 @@ public partial class MainWindow : Window
     private MeetingStore? _meeting;
     private MeetingStore? _renderedMeeting;
     private MeetingSnapshot? _snapshot;
+    private IReadOnlyList<LiveSummarySection> _liveSummaries = [];
     private AudioRecorder? _recorder;
     private TranscriptionRun? _run;
+    private LiveSummaryRun? _liveSummary;
     private DeepSeekClient? _api;
     private CancellationTokenSource? _cancellation;
     private Task? _processing;
     private bool _selectingHistory;
     private bool _startingRecording;
+    private bool _pausingRecording;
     private bool _exitRequested;
     private bool _closing;
     private bool _allowClose;
@@ -49,6 +52,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _floatingRecorder = floatingRecorder;
         _floatingRecorder.ToggleRecordingRequested += OnFloatingRecordingToggle;
+        _floatingRecorder.TogglePauseRequested += (_, _) => ToggleRecordingPause();
         _floatingRecorder.OpenMainWindowRequested += (_, _) => ShowMainWindow();
         _floatingRecorder.ExitRequested += (_, _) => RequestExit();
         _settings = settings;
@@ -131,6 +135,7 @@ public partial class MainWindow : Window
         SelectHistory(null);
         MeetingTitle.Clear();
         _transcript.Clear();
+        SetLiveSummaries([]);
         WorkspaceTabs.SelectedItem = TranscriptTab;
         DeviceExpander.IsExpanded = false;
         _ = RefreshDefaultDevicesAsync();
@@ -157,6 +162,7 @@ public partial class MainWindow : Window
         _snapshot = null;
         _error = selected.BackgroundError;
         _transcript.Clear();
+        SetLiveSummaries([]);
         if (SelectedBackgroundMeeting is not { IsStored: false })
         {
             try { ApplySnapshot(selected.Read()); }
@@ -203,7 +209,7 @@ public partial class MainWindow : Window
             return;
 
         if (!NoticeWindow.Confirm(this, "删除会议",
-            $"删除「{meeting.Info.Title}」？本地 Word 文档、转写和待转写录音将一并删除。",
+            $"删除「{meeting.Info.Title}」？本机保存的录音、转写、总结和 Word 文档将一并删除。",
             "删除", destructive: true))
             return;
 
@@ -211,7 +217,7 @@ public partial class MainWindow : Window
         catch (Exception error) when (IsFileError(error))
         {
             ShowMeeting(meeting, selectTab: false);
-            NoticeWindow.Inform(this, Title, "会议删除未完成。请关闭对应的 Word 文档，检查纪要目录和本地数据目录的权限后重试。");
+            NoticeWindow.Inform(this, Title, "会议删除未完成。请关闭对应的 Word 文档和录音，检查目录权限后重试。");
             return;
         }
 
@@ -282,6 +288,7 @@ public partial class MainWindow : Window
         RenderFloatingRecorder();
         AudioRecorder? recorder = null;
         TranscriptionRun? run = null;
+        LiveSummaryRun? liveSummary = null;
         try
         {
             if (fromFloatingRecorder && _settings.ApiKey.Length == 0)
@@ -291,18 +298,29 @@ public partial class MainWindow : Window
 
             var playback = SelectedDevice(PlaybackDevice)?.Id;
             var microphone = SelectedDevice(MicrophoneDevice)?.Id;
-            recorder = new AudioRecorder(playback, microphone, clip => run!.Record(clip));
+            recorder = new AudioRecorder(playback, microphone, clip =>
+            {
+                liveSummary?.AddClip(clip.Id);
+                run!.Record(clip);
+            }, _settings.LiveSummaryEnabled ? endMs => liveSummary!.Cut(endMs) : null);
             RememberAcquiredDefaults(recorder);
             Directory.CreateDirectory(_settings.DocumentDirectory);
             var meeting = MeetingStore.Create(MeetingStore.Root, _settings.DocumentDirectory, MeetingTitle.Text,
                 DateTimeOffset.Now, id => _createdDuringHistoryLoad?.TryAdd(id, 0));
             _api = new DeepSeekClient(_settings.ApiKey);
             _cancellation = new CancellationTokenSource();
-            run = new TranscriptionRun(meeting, _api, _cancellation.Token,
-                line => PostTranscript(meeting, line), notice => PostRecordingFault(meeting, notice));
+            if (_settings.LiveSummaryEnabled)
+                liveSummary = new LiveSummaryRun(meeting, _api, () => recorder.ElapsedMs,
+                    sections => PostLiveSummaries(meeting, sections), _cancellation.Token);
+            run = new TranscriptionRun(meeting, _api, _cancellation.Token, line =>
+            {
+                liveSummary?.Accept(line);
+                PostTranscript(meeting, line);
+            }, notice => PostRecordingFault(meeting, notice));
             recorder.Faulted += notice => PostRecordingFault(meeting, notice);
             _meeting = meeting;
             _run = run;
+            _liveSummary = liveSummary;
             _recorder = recorder;
             _phase = Phase.Recording;
             _error = null;
@@ -310,7 +328,7 @@ public partial class MainWindow : Window
             _history.Insert(0, meeting);
             SelectHistory(meeting);
             WorkspaceTabs.SelectedItem = TranscriptTab;
-            recorder.Start();
+            recorder.Start(_settings.SaveRecording ? meeting.RecordingPath : null);
             Render();
         }
         catch (Exception error) when (IsFileError(error) || error is InvalidOperationException or COMException)
@@ -335,6 +353,39 @@ public partial class MainWindow : Window
         {
             _startingRecording = false;
             RenderFloatingRecorder();
+        }
+    }
+
+    private void OnPauseClick(object sender, RoutedEventArgs e) => ToggleRecordingPause();
+
+    private async void ToggleRecordingPause()
+    {
+        if (_pausingRecording || _closing || _phase != Phase.Recording || _recorder is not { } recorder)
+            return;
+
+        try
+        {
+            if (recorder.IsPaused)
+            {
+                recorder.Resume();
+            }
+            else
+            {
+                _pausingRecording = true;
+                var pause = recorder.PauseAsync();
+                Render();
+                await pause;
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException)
+        {
+            await StopRecordingAsync(error.Message);
+        }
+        finally
+        {
+            _pausingRecording = false;
+            if (_phase == Phase.Recording)
+                Render();
         }
     }
 
@@ -373,10 +424,11 @@ public partial class MainWindow : Window
         var cancellation = _cancellation!.Token;
         try
         {
-            await recorder.StopAsync();
+            await Task.WhenAll(recorder.StopAsync(), _liveSummary?.StopAsync() ?? Task.CompletedTask);
             var result = await Task.Run(async () =>
             {
-                meeting.End(end, notice ?? run.RecordingError);
+                var recordingNotice = string.Join(" ", new[] { notice ?? run.RecordingError, recorder.ArchiveError }.OfType<string>());
+                meeting.End(end, recordingNotice.Length == 0 ? null : recordingNotice, recorder.ElapsedMs);
                 return await MeetingProcessing.FinishAsync(meeting, api, run,
                     stage => PostProcessingStatus(meeting, stage), cancellation, stoppedRecording: true);
             });
@@ -395,6 +447,7 @@ public partial class MainWindow : Window
         {
             _recorder = null;
             _run = null;
+            _liveSummary = null;
             _api = null;
             _cancellation.Dispose();
             _cancellation = null;
@@ -414,11 +467,28 @@ public partial class MainWindow : Window
         while (index > 0 && Compare(_transcript[index - 1].Id, line.Id) > 0)
             index--;
         if (index > 0 && _transcript[index - 1].Id == line.Id)
+        {
+            if (line.Text.Length == 0)
+                _transcript.RemoveAt(index - 1);
+            else if (_transcript[index - 1] != line)
+                _transcript[index - 1] = line;
+            EmptyTranscript.Visibility = Visible(_transcript.Count == 0);
+            return;
+        }
+        if (line.Text.Length == 0)
             return;
         _transcript.Insert(index, line);
         EmptyTranscript.Visibility = Visibility.Collapsed;
         if (!background && index == _transcript.Count - 1 && WorkspaceTabs.SelectedItem == TranscriptTab)
             TranscriptList.ScrollIntoView(line);
+    }), DispatcherPriority.Background);
+
+    private void PostLiveSummaries(MeetingStore meeting, LiveSummarySection[] sections) => Dispatcher.BeginInvoke(new Action(() =>
+    {
+        if (_meeting != meeting || !Busy)
+            return;
+        SetLiveSummaries(sections);
+        RenderLiveSummary();
     }), DispatcherPriority.Background);
 
     private void PostRecordingFault(MeetingStore meeting, string notice) => Dispatcher.BeginInvoke(new Action(async () =>
@@ -451,6 +521,7 @@ public partial class MainWindow : Window
             _transcript.Clear();
         for (var i = _transcript.Count; i < snapshot.Transcript.Count; i++)
             _transcript.Add(snapshot.Transcript[i]);
+        SetLiveSummaries(snapshot.LiveSummaries);
         if (snapshot.Info.DurationMs is { } duration)
             _elapsedMs = duration;
     }
@@ -460,6 +531,7 @@ public partial class MainWindow : Window
         TranscriptList.ApplyTemplate();
         if (TranscriptList.Template.FindName("PART_ScrollViewer", TranscriptList) is ScrollViewer scroll)
             scroll.ScrollToTop();
+        LiveSummaryScroll.ScrollToTop();
         MinutesScroll.ScrollToTop();
     }
 
@@ -511,6 +583,7 @@ public partial class MainWindow : Window
     {
         var draft = _phase == Phase.Draft;
         var recording = _phase == Phase.Recording;
+        var paused = recording && _recorder?.IsPaused == true;
         var background = SelectedBackgroundMeeting;
         var processing = _phase == Phase.Processing || background is not null;
         var history = _phase == Phase.History;
@@ -531,9 +604,12 @@ public partial class MainWindow : Window
             DeviceExpander.IsExpanded = false;
         RefreshDeviceSummary();
         RecordingBadge.Visibility = Visible(recording);
+        RecordingBadge.Background = Brush(paused ? "BlueLight" : "RedLight");
+        RecordingDot.Fill = RecordingBadgeText.Foreground = Brush(paused ? "Blue" : "Red");
+        RecordingBadgeText.Text = paused ? "已暂停" : "录音中";
         ClockText.Visibility = PlaybackMeter.Visibility = MicrophoneMeter.Visibility = Visible(recording);
-        ClockText.Text = ClipId.FormatTime(_elapsedMs);
-        if (!recording)
+        ClockText.Text = ClipId.FormatTime(recording ? _recorder!.ElapsedMs : _elapsedMs);
+        if (!recording || paused)
             PlaybackMeter.Value = MicrophoneMeter.Value = 0;
         PageTitle.Text = _meeting?.Info.Title ?? "新会议";
         MeetingMetadata.Visibility = Visible(_meeting is not null);
@@ -551,7 +627,11 @@ public partial class MainWindow : Window
         PrimaryButton.Visibility = Visible(!processing && (!history || !complete));
         PartialMinutesButton.Visibility = Visible(history && !processing && _snapshot?.CanGeneratePartialMinutes == true);
         ImportButton.Visibility = Visible(draft);
+        PauseButton.Visibility = Visible(recording);
+        PauseButton.Content = paused ? "继续录音" : "暂停录音";
+        PauseButton.IsEnabled = !_pausingRecording;
         StageText.Visibility = Visible(processing);
+        OpenRecordingButton.Visibility = Visible(history && !processing && _meeting is not null && File.Exists(_meeting.RecordingPath));
         OpenDocumentButton.Visibility = Visible(document);
         OpenDocumentButton.Margin = new Thickness(0, 0, complete ? 0 : 8, 0);
         DocumentDetails.Visibility = Visible(history && !processing);
@@ -585,6 +665,7 @@ public partial class MainWindow : Window
         }).ToArray();
         RenderBackgroundNote();
         RenderStatus();
+        RenderLiveSummary();
         RenderFloatingRecorder();
 
         if (IsVisible && (_renderedPhase != _phase || !ReferenceEquals(_renderedMeeting, _meeting)))
@@ -597,7 +678,8 @@ public partial class MainWindow : Window
     }
 
     private void RenderFloatingRecorder(double level = 0) => _floatingRecorder.UpdateState(
-        _phase == Phase.Recording, _closing || _startingRecording || _phase == Phase.Processing, level);
+        _phase == Phase.Recording, _closing || _startingRecording || _phase == Phase.Processing,
+        _phase == Phase.Recording && _recorder?.IsPaused == true, !_pausingRecording, level);
 
     private static string FormatStageTime(long milliseconds) => milliseconds >= 60_000
         ? $"{milliseconds / 60_000} 分 {milliseconds / 1000 % 60} 秒"
@@ -614,6 +696,8 @@ public partial class MainWindow : Window
         }
         if (Busy || SelectedBackgroundMeeting is not null)
             RenderStatus();
+        if (_liveSummary is not null)
+            RenderLiveSummary();
     }
 
     private void RenderStatus()
@@ -621,7 +705,7 @@ public partial class MainWindow : Window
         var background = SelectedBackgroundMeeting;
         var run = _run ?? background?.Run;
         var pending = run?.Pending ?? _snapshot?.Pending.Count ?? 0;
-        var error = _error ?? run?.Error ?? _snapshot?.Info.RecordingNotice;
+        var error = _error ?? run?.Error ?? _recorder?.ArchiveError ?? _snapshot?.Info.RecordingNotice;
         if (_phase == Phase.Processing || background is not null)
         {
             var stage = (background?.Meeting.BackgroundStatus ?? _processingStatus) switch
@@ -639,7 +723,8 @@ public partial class MainWindow : Window
         var detail = _phase switch
         {
             Phase.Draft => _settingsWarning ?? (_settings.ApiKey.Length == 0 ? "请在设置中添加 DeepSeek API Key。" : ""),
-            Phase.Recording when _run?.Error is not null => "录音仍在继续，可在结束后重试转写。",
+            Phase.Recording when _run?.Error is not null => _recorder?.IsPaused == true
+                ? "录音已暂停，可在结束后重试转写。" : "录音仍在继续，可在结束后重试转写。",
             Phase.Recording when pending > 0 => $"{pending} 段音频等待转写",
             Phase.History when background is null && pending > 0 => $"{pending} 段音频已保存在本机，等待转写。",
             _ => ""
@@ -649,6 +734,34 @@ public partial class MainWindow : Window
             StatusNote.Text = text;
         StatusNote.Visibility = Visible(text.Length > 0);
         StatusNote.Foreground = Brush(error is null ? "Muted" : "Red");
+    }
+
+    private void SetLiveSummaries(IReadOnlyList<LiveSummarySection> sections)
+    {
+        _liveSummaries = sections;
+        LiveSummaryItems.ItemsSource = sections;
+    }
+
+    private void RenderLiveSummary()
+    {
+        var hasSummary = _liveSummaries.Count > 0;
+        var show = _settings.LiveSummaryEnabled || hasSummary;
+        if (!show && WorkspaceTabs.SelectedItem == LiveSummaryTab)
+            WorkspaceTabs.SelectedItem = TranscriptTab;
+        LiveSummaryTab.Visibility = Visible(show);
+        LiveSummaryTab.IsEnabled = show;
+
+        var error = _liveSummary?.Error;
+        var note = error ?? (_phase switch
+        {
+            Phase.Draft => "开始录音后随转写进度更新。",
+            Phase.Recording => hasSummary ? "阶段总结会随转写和上下文修订。" : "等待可总结的转写。",
+            _ => hasSummary ? "" : "暂无实时总结。"
+        });
+        if (LiveSummaryNote.Text != note)
+            LiveSummaryNote.Text = note;
+        LiveSummaryNote.Visibility = Visible(note.Length > 0);
+        LiveSummaryNote.Foreground = Brush(error is null ? "Muted" : "Red");
     }
 
     private void OnSettings(object sender, RoutedEventArgs e) => EditSettings();
@@ -663,6 +776,7 @@ public partial class MainWindow : Window
         if (_phase == Phase.Draft)
             _error = null;
         RenderStatus();
+        RenderLiveSummary();
     }
 
     private bool EnsureKey()
@@ -676,6 +790,12 @@ public partial class MainWindow : Window
     {
         if (_meeting is not null)
             OpenPath(_meeting.Info.DocumentPath, "无法打开文档。请检查文件是否存在，以及系统是否安装了 Word 或兼容软件。");
+    }
+
+    private void OnOpenRecording(object sender, RoutedEventArgs e)
+    {
+        if (_meeting is not null)
+            OpenPath(_meeting.RecordingPath, "无法打开录音。请检查文件是否存在，以及系统是否安装了 WAV 播放软件。");
     }
 
     private void OnOpenDirectory(object sender, RoutedEventArgs e)

@@ -14,6 +14,7 @@ public partial class FloatingRecorderWindow : Window
     private readonly double[] _levels;
     private bool _isRecording;
     private bool _isBusy;
+    private bool _isPaused;
 
     public FloatingRecorderWindow()
     {
@@ -29,14 +30,18 @@ public partial class FloatingRecorderWindow : Window
     }
 
     public event EventHandler? ToggleRecordingRequested;
+    public event EventHandler? TogglePauseRequested;
     public event EventHandler? OpenMainWindowRequested;
     public event EventHandler? ExitRequested;
 
-    public void UpdateState(bool isRecording, bool isBusy, double level)
+    public void UpdateState(bool isRecording, bool isBusy, bool isPaused, bool canTogglePause, double level)
     {
-        if (isRecording != _isRecording || isBusy != _isBusy)
+        PauseMenuItem.Visibility = isRecording ? Visibility.Visible : Visibility.Collapsed;
+        PauseMenuItem.IsEnabled = !isBusy && canTogglePause;
+        PauseMenuItem.Header = isPaused ? "继续录音" : "暂停录音";
+        if (isRecording != _isRecording || isBusy != _isBusy || isPaused != _isPaused)
         {
-            if (!isRecording)
+            if (!isRecording || isPaused)
             {
                 Array.Clear(_levels);
                 RenderWaveform();
@@ -44,12 +49,13 @@ public partial class FloatingRecorderWindow : Window
 
             _isRecording = isRecording;
             _isBusy = isBusy;
+            _isPaused = isPaused;
             RecordingButton.IsEnabled = !isBusy;
             AutomationProperties.SetName(RecordingButton, isBusy ? "正在处理录音" : isRecording ? "停止录音" : "开始录音");
             UpdateHover();
         }
 
-        if (!isRecording)
+        if (!isRecording || isPaused)
             return;
 
         Array.Copy(_levels, 1, _levels, 0, _levels.Length - 1);
@@ -105,7 +111,8 @@ public partial class FloatingRecorderWindow : Window
         var showAction = RecordingButton.IsMouseOver && !_isBusy;
         FadeTo(GlassHighlight, isHovering);
         FadeTo(MicrophoneIcon, !_isRecording && !_isBusy && !showAction);
-        FadeTo(Waveform, _isRecording && !showAction);
+        FadeTo(Waveform, _isRecording && !_isPaused && !showAction);
+        FadeTo(PausedIcon, _isPaused && !showAction);
         FadeTo(ProcessingIcon, _isBusy && !_isRecording);
         FadeTo(RecordIcon, !_isRecording && showAction);
         FadeTo(StopIcon, _isRecording && showAction);
@@ -140,6 +147,8 @@ public partial class FloatingRecorderWindow : Window
     }
 
     private void OnToggleRecording(object sender, RoutedEventArgs e) => ToggleRecordingRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnTogglePause(object sender, RoutedEventArgs e) => TogglePauseRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnOpenMainWindow(object sender, RoutedEventArgs e) => OpenMainWindowRequested?.Invoke(this, EventArgs.Empty);
 

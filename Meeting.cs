@@ -65,12 +65,19 @@ internal sealed record TranscriptLine(ClipId Id, string Text)
 internal sealed record MeetingInfo(
     string Title, DateTimeOffset StartedAt, string DocumentPath,
     DateTimeOffset? EndedAt = null, string? RecordingNotice = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ImportedDurationMs = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ImportedDurationMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? RecordedDurationMs = null)
 {
     public string StartLabel => StartedAt.ToString("yyyy-MM-dd  HH:mm");
     [JsonIgnore]
-    public long? DurationMs => ImportedDurationMs ?? (EndedAt is { } end
+    public long? DurationMs => ImportedDurationMs ?? RecordedDurationMs ?? (EndedAt is { } end
         ? (long)(end - StartedAt).TotalMilliseconds : null);
+}
+
+internal sealed record LiveSummarySection(long StartMs, long EndMs, string Text, bool HasPendingTranscript)
+{
+    [JsonIgnore]
+    public string Time => $"{ClipId.FormatTime(StartMs)} – {ClipId.FormatTime(EndMs)}";
 }
 
 internal sealed record ActionItem(string Task, string Owner, string Due);
@@ -112,7 +119,7 @@ internal sealed record Minutes(
 
 internal sealed record MeetingSnapshot(
     MeetingInfo Info, IReadOnlyList<ClipId> Pending, IReadOnlyList<TranscriptLine> Transcript,
-    Minutes? Minutes, bool DocumentIsCurrent, ProcessingTiming? Timing = null)
+    Minutes? Minutes, bool DocumentIsCurrent, ProcessingTiming? Timing, IReadOnlyList<LiveSummarySection> LiveSummaries)
 {
     public bool MinutesAreCurrent => Minutes is { } minutes && Pending.SequenceEqual(minutes.MissingClips ?? []);
 
