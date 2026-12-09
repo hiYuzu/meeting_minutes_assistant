@@ -7,6 +7,7 @@ namespace MeetingMinutesAssistant;
 
 internal sealed class TranscriptionRun
 {
+    private static readonly TimeSpan RecordingRetryDelay = TimeSpan.FromSeconds(3);
     private readonly Channel<ClipId> _queue = Channel.CreateUnbounded<ClipId>(new UnboundedChannelOptions
     {
         SingleReader = true
@@ -17,20 +18,22 @@ internal sealed class TranscriptionRun
     private readonly Action<TranscriptLine> _liveText;
     private readonly Task _worker;
     private readonly Action<string>? _audioFault;
+    private readonly bool _retryWhileRecording;
+    private volatile bool _completing;
     private int _saved;
     private int _recognized;
     private string? _error;
     private string? _recordingError;
-    private DateTimeOffset? _resumeAfter;
 
     public TranscriptionRun(MeetingStore store, DeepSeekClient api, CancellationToken cancellation,
-        Action<TranscriptLine> liveText, Action<string>? audioFault = null)
+        Action<TranscriptLine> liveText, Action<string>? audioFault = null, bool retryWhileRecording = false)
     {
         _store = store;
         _api = api;
         _cancellation = cancellation;
         _liveText = liveText;
         _audioFault = audioFault;
+        _retryWhileRecording = retryWhileRecording;
         _worker = ConsumeAsync();
     }
 
@@ -59,27 +62,11 @@ internal sealed class TranscriptionRun
         _queue.Writer.TryWrite(clip);
     }
 
-    public async Task CompleteAsync(bool resumePending = false)
+    public Task CompleteAsync()
     {
+        _completing = true;
         _queue.Writer.TryComplete();
-        await _worker.ConfigureAwait(false);
-        if (!resumePending || _resumeAfter is not { } resumeAfter || _cancellation.IsCancellationRequested)
-            return;
-
-        try
-        {
-            var delay = resumeAfter - DateTimeOffset.UtcNow;
-            if (delay > TimeSpan.Zero)
-                await Task.Delay(delay, _cancellation).ConfigureAwait(false);
-
-            Volatile.Write(ref _error, null);
-            foreach (var clip in _store.PendingClips())
-            {
-                if (!await TranscribeClipAsync(clip).ConfigureAwait(false))
-                    break;
-            }
-        }
-        catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }
+        return _worker;
     }
 
     private async Task ConsumeAsync()
@@ -101,26 +88,37 @@ internal sealed class TranscriptionRun
 
     private async Task<bool> TranscribeClipAsync(ClipId clip)
     {
-        _cancellation.ThrowIfCancellationRequested();
-        try
+        var canRetry = _retryWhileRecording;
+        while (true)
         {
-            var text = await _api.TranscribeAsync(_store.WavePath(clip), _cancellation).ConfigureAwait(false);
-            var line = _store.SaveTranscript(clip, text);
-            Interlocked.Increment(ref _recognized);
-            _liveText(line);
-            return true;
-        }
-        catch (DeepSeekException error)
-        {
-            Volatile.Write(ref _error, error.Message);
-            _resumeAfter = error.RetryDelay is { } delay ? DateTimeOffset.UtcNow + delay : null;
-            return !error.StopTranscribing;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            Volatile.Write(ref _error, "无法读取录音或保存转写。请检查配置目录权限和磁盘空间。");
-            _resumeAfter = null;
-            return false;
+            _cancellation.ThrowIfCancellationRequested();
+            try
+            {
+                var text = await _api.TranscribeAsync(_store.WavePath(clip), _cancellation).ConfigureAwait(false);
+                var line = _store.SaveTranscript(clip, text);
+                Interlocked.Increment(ref _recognized);
+                _liveText(line);
+                return true;
+            }
+            catch (DeepSeekException error)
+            {
+                if (canRetry && error.RetryDelay is { } delay)
+                {
+                    await Task.Delay(delay < RecordingRetryDelay ? RecordingRetryDelay : delay, _cancellation)
+                        .ConfigureAwait(false);
+                    // Once recording ends, allow the scheduled retry to be the last for this clip.
+                    canRetry = !_completing;
+                    continue;
+                }
+
+                Volatile.Write(ref _error, error.Message);
+                return !error.StopTranscribing;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Volatile.Write(ref _error, "无法读取录音或保存转写。请检查配置目录权限和磁盘空间。");
+                return false;
+            }
         }
     }
 }
@@ -134,8 +132,7 @@ internal static class MeetingProcessing
     public const string SavingStatus = "正在保存 Word 文档";
 
     public static async Task<ProcessingResult> FinishAsync(MeetingStore store, DeepSeekClient? api,
-        TranscriptionRun? run, Action<string> status, CancellationToken cancellation, bool stoppedRecording = false,
-        bool useExistingTranscript = false)
+        TranscriptionRun? run, Action<string> status, CancellationToken cancellation, bool useExistingTranscript = false)
     {
         long? transcriptionMs = null;
         long? summaryMs = null;
@@ -143,7 +140,7 @@ internal static class MeetingProcessing
         {
             status(TranscribingStatus);
             var started = Stopwatch.GetTimestamp();
-            await run.CompleteAsync(resumePending: stoppedRecording).ConfigureAwait(false);
+            await run.CompleteAsync().ConfigureAwait(false);
             transcriptionMs = ElapsedMilliseconds(started);
         }
 

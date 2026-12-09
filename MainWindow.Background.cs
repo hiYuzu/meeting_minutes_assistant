@@ -21,6 +21,7 @@ public partial class MainWindow
         public bool UseExistingTranscript { get; } = useExistingTranscript;
         public bool IsStored => SourcePath is null || Meeting.Info.ImportedDurationMs is not null;
         public TranscriptionRun? Run { get; set; }
+        public Task Work { get; set; } = Task.CompletedTask;
     }
 
     private BackgroundMeeting? SelectedBackgroundMeeting =>
@@ -119,7 +120,8 @@ public partial class MainWindow
         if (sourcePath is not null)
             _history.Insert(0, meeting);
 
-        _backgroundQueue = ProcessBackgroundMeetingAsync(_backgroundQueue, job);
+        job.Work = ProcessBackgroundMeetingAsync(_backgroundQueue, job);
+        _backgroundQueue = job.Work;
         if (_meeting == meeting)
             Render();
         else
@@ -174,7 +176,7 @@ public partial class MainWindow
             }
 
             var result = await Task.Run(() => MeetingProcessing.FinishAsync(meeting, api, job.Run,
-                stage => PostProcessingStatus(meeting, stage), cancellation, useExistingTranscript: job.UseExistingTranscript));
+                stage => PostProcessingStatus(job, stage), cancellation, useExistingTranscript: job.UseExistingTranscript));
             snapshot = result.Snapshot;
             error = result.Error;
         }
@@ -196,7 +198,7 @@ public partial class MainWindow
         }
     }
 
-    private void FinishBackgroundMeeting(BackgroundMeeting job, MeetingSnapshot? snapshot, string? error)
+    private void FinishBackgroundMeeting(BackgroundMeeting job, MeetingSnapshot? snapshot, string? error, bool showMinutes = false)
     {
         var meeting = job.Meeting;
         _backgroundMeetings.Remove(meeting);
@@ -219,7 +221,8 @@ public partial class MainWindow
                 _error = error;
                 if (snapshot is not null)
                     ApplySnapshot(snapshot);
-                if (job.UseExistingTranscript && error is null && snapshot?.MinutesAreCurrent == true)
+                if ((showMinutes && WorkspaceTabs.SelectedItem == TranscriptTab && snapshot?.Minutes is not null)
+                    || (job.UseExistingTranscript && error is null && snapshot?.MinutesAreCurrent == true))
                     WorkspaceTabs.SelectedItem = MinutesTab;
                 Render();
             }

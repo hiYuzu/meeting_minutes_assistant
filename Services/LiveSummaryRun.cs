@@ -106,7 +106,7 @@ internal sealed class LiveSummaryRun
                 }
                 catch (DeepSeekException error)
                 {
-                    Volatile.Write(ref _error, error.Message);
+                    Volatile.Write(ref _error, error.RetryDelay is null ? error.Message : null);
                     await Task.Delay(error.RetryDelay is { } retry && retry > RetryDelay ? retry : RetryDelay,
                         cancellation).ConfigureAwait(false);
                 }

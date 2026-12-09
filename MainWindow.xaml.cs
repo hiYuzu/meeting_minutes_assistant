@@ -15,7 +15,7 @@ namespace MeetingMinutesAssistant;
 
 public partial class MainWindow : Window
 {
-    private enum Phase { Draft, Recording, Processing, History }
+    private enum Phase { Draft, Recording, History }
 
     private readonly ObservableCollection<MeetingStore> _history = [];
     private readonly ObservableCollection<TranscriptLine> _transcript = [];
@@ -24,7 +24,6 @@ public partial class MainWindow : Window
     private AppSettings _settings;
     private string? _settingsWarning;
     private string? _error;
-    private string _processingStatus = "";
     private Phase _phase;
     private Phase _renderedPhase;
     private MeetingStore? _meeting;
@@ -36,15 +35,14 @@ public partial class MainWindow : Window
     private LiveSummaryRun? _liveSummary;
     private DeepSeekClient? _api;
     private CancellationTokenSource? _cancellation;
-    private Task? _processing;
     private bool _selectingHistory;
     private bool _startingRecording;
+    private bool _stoppingRecording;
     private bool _pausingRecording;
     private bool _exitRequested;
     private bool _closing;
     private bool _allowClose;
     private bool _windowClosed;
-    private long _elapsedMs;
     private ConcurrentDictionary<string, byte>? _createdDuringHistoryLoad = new(StringComparer.OrdinalIgnoreCase);
 
     internal MainWindow(FloatingRecorderWindow floatingRecorder, AppSettings settings, string? settingsWarning)
@@ -77,7 +75,7 @@ public partial class MainWindow : Window
         _ = LoadHistoryAsync();
     }
 
-    private bool Busy => _phase is Phase.Recording or Phase.Processing;
+    private bool Busy => _phase == Phase.Recording;
 
     private void OnFirstContentRendered(object? sender, EventArgs e)
     {
@@ -131,7 +129,6 @@ public partial class MainWindow : Window
         _meeting = null;
         _snapshot = null;
         _error = null;
-        _elapsedMs = 0;
         SelectHistory(null);
         MeetingTitle.Clear();
         _transcript.Clear();
@@ -242,7 +239,7 @@ public partial class MainWindow : Window
                 await StartAsync();
                 break;
             case Phase.Recording:
-                await StopRecordingAsync();
+                StopRecording();
                 break;
             case Phase.History:
                 ContinueMeeting();
@@ -266,11 +263,11 @@ public partial class MainWindow : Window
 
     private async void OnFloatingRecordingToggle(object? sender, EventArgs e)
     {
-        if (_closing || _exitRequested || _startingRecording || _phase == Phase.Processing)
+        if (_closing || _exitRequested || _startingRecording || _stoppingRecording)
             return;
         if (_phase == Phase.Recording)
         {
-            await StopRecordingAsync();
+            StopRecording();
             return;
         }
 
@@ -281,7 +278,7 @@ public partial class MainWindow : Window
 
     private async Task StartAsync(bool fromFloatingRecorder = false)
     {
-        if (_startingRecording || _closing)
+        if (_startingRecording || _stoppingRecording || _closing || _phase != Phase.Draft)
             return;
 
         _startingRecording = true;
@@ -308,7 +305,7 @@ public partial class MainWindow : Window
             var meeting = MeetingStore.Create(MeetingStore.Root, _settings.DocumentDirectory, MeetingTitle.Text,
                 DateTimeOffset.Now, id => _createdDuringHistoryLoad?.TryAdd(id, 0));
             _api = new DeepSeekClient(_settings.ApiKey);
-            _cancellation = new CancellationTokenSource();
+            _cancellation = CancellationTokenSource.CreateLinkedTokenSource(_backgroundCancellation.Token);
             if (_settings.LiveSummaryEnabled)
                 liveSummary = new LiveSummaryRun(meeting, _api, () => recorder.ElapsedMs,
                     sections => PostLiveSummaries(meeting, sections), _cancellation.Token);
@@ -316,7 +313,7 @@ public partial class MainWindow : Window
             {
                 liveSummary?.Accept(line);
                 PostTranscript(meeting, line);
-            }, notice => PostRecordingFault(meeting, notice));
+            }, notice => PostRecordingFault(meeting, notice), retryWhileRecording: true);
             recorder.Faulted += notice => PostRecordingFault(meeting, notice);
             _meeting = meeting;
             _run = run;
@@ -324,7 +321,6 @@ public partial class MainWindow : Window
             _recorder = recorder;
             _phase = Phase.Recording;
             _error = null;
-            _elapsedMs = 0;
             _history.Insert(0, meeting);
             SelectHistory(meeting);
             WorkspaceTabs.SelectedItem = TranscriptTab;
@@ -337,7 +333,7 @@ public partial class MainWindow : Window
             {
                 if (fromFloatingRecorder)
                     ShowMainWindow();
-                await StopRecordingAsync(error.Message);
+                StopRecording(error.Message);
                 return;
             }
 
@@ -379,26 +375,29 @@ public partial class MainWindow : Window
         }
         catch (Exception error) when (error is InvalidOperationException or COMException)
         {
-            await StopRecordingAsync(error.Message);
+            if (_recorder == recorder)
+                StopRecording(error.Message);
         }
         finally
         {
-            _pausingRecording = false;
-            if (_phase == Phase.Recording)
+            if (_recorder == recorder)
+            {
+                _pausingRecording = false;
                 Render();
+            }
         }
     }
 
-    private Task StopRecordingAsync(string? notice = null)
+    private void StopRecording(string? notice = null)
     {
         if (_phase != Phase.Recording)
-            return _processing ?? Task.CompletedTask;
-        _phase = Phase.Processing;
-        _elapsedMs = _recorder!.ElapsedMs;
-        _processingStatus = "正在结束录音";
-        Render();
-        _processing = FinishRecordingAsync(_meeting!, _recorder, _run!, _api!, DateTimeOffset.Now, notice);
-        return _processing;
+            return;
+
+        var meeting = _meeting!;
+        var job = new BackgroundMeeting(meeting, null, useExistingTranscript: false) { Run = _run };
+        _backgroundMeetings.Add(meeting, job);
+        meeting.BackgroundStatus = "正在结束录音";
+        job.Work = FinishRecordingAsync(job, DateTimeOffset.Now, notice);
     }
 
     private void OnGeneratePartialMinutes(object sender, RoutedEventArgs e)
@@ -418,43 +417,60 @@ public partial class MainWindow : Window
         QueueBackgroundMeeting(meeting, useExistingTranscript: useExistingTranscript);
     }
 
-    private async Task FinishRecordingAsync(MeetingStore meeting, AudioRecorder recorder, TranscriptionRun run,
-        DeepSeekClient api, DateTimeOffset end, string? notice)
+    private async Task FinishRecordingAsync(BackgroundMeeting job, DateTimeOffset end, string? notice)
     {
-        var cancellation = _cancellation!.Token;
+        var meeting = job.Meeting;
+        var recorder = _recorder!;
+        var run = job.Run!;
+        var liveSummary = _liveSummary;
+        var api = _api!;
+        using var cancellation = _cancellation!;
+        _stoppingRecording = true;
+        _pausingRecording = false;
+        _recorder = null;
+        _run = null;
+        _liveSummary = null;
+        _api = null;
+        _cancellation = null;
+        _phase = Phase.History;
+        Render();
+
+        MeetingSnapshot? snapshot = null;
+        string? error = null;
         try
         {
-            await Task.WhenAll(recorder.StopAsync(), _liveSummary?.StopAsync() ?? Task.CompletedTask);
-            var result = await Task.Run(async () =>
+            try
             {
-                var recordingNotice = string.Join(" ", new[] { notice ?? run.RecordingError, recorder.ArchiveError }.OfType<string>());
-                meeting.End(end, recordingNotice.Length == 0 ? null : recordingNotice, recorder.ElapsedMs);
-                return await MeetingProcessing.FinishAsync(meeting, api, run,
-                    stage => PostProcessingStatus(meeting, stage), cancellation, stoppedRecording: true);
-            });
-            ApplySnapshot(result.Snapshot);
-            _error = result.Error;
+                await Task.WhenAll(recorder.StopAsync(), liveSummary?.StopAsync() ?? Task.CompletedTask);
+                await Task.Run(() =>
+                {
+                    var recordingNotice = string.Join(" ", new[] { notice ?? run.RecordingError, recorder.ArchiveError }.OfType<string>());
+                    meeting.End(end, recordingNotice.Length == 0 ? null : recordingNotice, recorder.ElapsedMs);
+                });
+            }
+            finally
+            {
+                _stoppingRecording = false;
+                if (!_closing)
+                    Render();
+            }
+
+            var result = await Task.Run(() => MeetingProcessing.FinishAsync(meeting, api, run,
+                stage => PostProcessingStatus(job, stage), cancellation.Token));
+            snapshot = result.Snapshot;
+            error = result.Error;
         }
-        catch (Exception error) when (IsFileError(error) || error is COMException or InvalidOperationException)
+        catch (Exception failure) when (IsFileError(failure) || failure is COMException or InvalidOperationException)
         {
-            _error = "会议处理未完成。请检查音频设备、磁盘空间和目录权限后重试。";
-            _cancellation.Cancel();
+            error = "会议处理未完成。请检查音频设备、磁盘空间和目录权限后重试。";
+            cancellation.Cancel();
             await run.CompleteAsync();
-            try { ApplySnapshot(meeting.Read()); }
+            try { snapshot = await Task.Run(meeting.Read); }
             catch (Exception readError) when (IsFileError(readError)) { }
         }
         finally
         {
-            _recorder = null;
-            _run = null;
-            _liveSummary = null;
-            _api = null;
-            _cancellation.Dispose();
-            _cancellation = null;
-            _processing = null;
-            _phase = Phase.History;
-            WorkspaceTabs.SelectedItem = _snapshot?.Minutes is null ? TranscriptTab : MinutesTab;
-            Render();
+            FinishBackgroundMeeting(job, snapshot, error, showMinutes: true);
         }
     }
 
@@ -485,24 +501,24 @@ public partial class MainWindow : Window
 
     private void PostLiveSummaries(MeetingStore meeting, LiveSummarySection[] sections) => Dispatcher.BeginInvoke(new Action(() =>
     {
-        if (_meeting != meeting || !Busy)
+        if (_meeting != meeting || (!Busy && !_backgroundMeetings.ContainsKey(meeting)))
             return;
         SetLiveSummaries(sections);
         RenderLiveSummary();
     }), DispatcherPriority.Background);
 
-    private void PostRecordingFault(MeetingStore meeting, string notice) => Dispatcher.BeginInvoke(new Action(async () =>
+    private void PostRecordingFault(MeetingStore meeting, string notice) => Dispatcher.BeginInvoke(new Action(() =>
     {
         if (_meeting == meeting && _phase == Phase.Recording)
-            await StopRecordingAsync(notice);
+            StopRecording(notice);
     }));
 
-    private void PostProcessingStatus(MeetingStore meeting, string stage) => Dispatcher.BeginInvoke(new Action(() =>
+    private void PostProcessingStatus(BackgroundMeeting job, string stage) => Dispatcher.BeginInvoke(new Action(() =>
     {
-        if (_backgroundMeetings.ContainsKey(meeting))
-            meeting.BackgroundStatus = stage;
-        else if (_meeting == meeting && _phase == Phase.Processing)
-            _processingStatus = stage;
+        var meeting = job.Meeting;
+        if (_backgroundMeetings.GetValueOrDefault(meeting) != job)
+            return;
+        meeting.BackgroundStatus = stage;
         if (_meeting == meeting)
             RenderStatus();
     }), DispatcherPriority.Background);
@@ -522,8 +538,6 @@ public partial class MainWindow : Window
         for (var i = _transcript.Count; i < snapshot.Transcript.Count; i++)
             _transcript.Add(snapshot.Transcript[i]);
         SetLiveSummaries(snapshot.LiveSummaries);
-        if (snapshot.Info.DurationMs is { } duration)
-            _elapsedMs = duration;
     }
 
     private void ResetWorkspaceScroll()
@@ -585,7 +599,7 @@ public partial class MainWindow : Window
         var recording = _phase == Phase.Recording;
         var paused = recording && _recorder?.IsPaused == true;
         var background = SelectedBackgroundMeeting;
-        var processing = _phase == Phase.Processing || background is not null;
+        var processing = background is not null;
         var history = _phase == Phase.History;
         var complete = _snapshot?.Complete == true;
         var document = history && !processing && _meeting is not null && File.Exists(_meeting.Info.DocumentPath);
@@ -608,7 +622,7 @@ public partial class MainWindow : Window
         RecordingDot.Fill = RecordingBadgeText.Foreground = Brush(paused ? "Blue" : "Red");
         RecordingBadgeText.Text = paused ? "已暂停" : "录音中";
         ClockText.Visibility = PlaybackMeter.Visibility = MicrophoneMeter.Visibility = Visible(recording);
-        ClockText.Text = ClipId.FormatTime(recording ? _recorder!.ElapsedMs : _elapsedMs);
+        ClockText.Text = ClipId.FormatTime(recording ? _recorder!.ElapsedMs : 0);
         if (!recording || paused)
             PlaybackMeter.Value = MicrophoneMeter.Value = 0;
         PageTitle.Text = _meeting?.Info.Title ?? "新会议";
@@ -616,14 +630,14 @@ public partial class MainWindow : Window
         StartLabel.Text = _meeting?.Info.StartLabel ?? "";
         if (_meeting?.Info.ImportedDurationMs is not null || background?.SourcePath is not null)
             StartLabel.Text = "导入于 " + StartLabel.Text;
-        var showDuration = history && _snapshot?.Info.DurationMs is not null;
-        MeetingDuration.Visibility = Visible(showDuration);
-        DurationLabel.Text = showDuration ? FormatStageTime(_elapsedMs) : "";
+        var duration = history ? _meeting?.Info.DurationMs : null;
+        MeetingDuration.Visibility = Visible(duration is not null);
+        DurationLabel.Text = duration is { } durationMs ? FormatStageTime(durationMs) : "";
 
         PrimaryButton.Content = draft ? "开始录音"
             : recording ? "结束并生成" : "继续处理";
         PrimaryButton.Style = (Style)FindResource(recording ? "StopButton" : "PrimaryButton");
-        PrimaryButton.IsEnabled = !processing;
+        PrimaryButton.IsEnabled = !processing && (!draft || !_stoppingRecording);
         PrimaryButton.Visibility = Visible(!processing && (!history || !complete));
         PartialMinutesButton.Visibility = Visible(history && !processing && _snapshot?.CanGeneratePartialMinutes == true);
         ImportButton.Visibility = Visible(draft);
@@ -631,7 +645,7 @@ public partial class MainWindow : Window
         PauseButton.Content = paused ? "继续录音" : "暂停录音";
         PauseButton.IsEnabled = !_pausingRecording;
         StageText.Visibility = Visible(processing);
-        OpenRecordingButton.Visibility = Visible(history && !processing && _meeting is not null && File.Exists(_meeting.RecordingPath));
+        OpenRecordingButton.Visibility = Visible(history && _meeting is not null && File.Exists(_meeting.RecordingPath));
         OpenDocumentButton.Visibility = Visible(document);
         OpenDocumentButton.Margin = new Thickness(0, 0, complete ? 0 : 8, 0);
         DocumentDetails.Visibility = Visible(history && !processing);
@@ -678,7 +692,7 @@ public partial class MainWindow : Window
     }
 
     private void RenderFloatingRecorder(double level = 0) => _floatingRecorder.UpdateState(
-        _phase == Phase.Recording, _closing || _startingRecording || _phase == Phase.Processing,
+        _phase == Phase.Recording, _closing || _startingRecording || _stoppingRecording,
         _phase == Phase.Recording && _recorder?.IsPaused == true, !_pausingRecording, level);
 
     private static string FormatStageTime(long milliseconds) => milliseconds >= 60_000
@@ -705,16 +719,16 @@ public partial class MainWindow : Window
         var background = SelectedBackgroundMeeting;
         var run = _run ?? background?.Run;
         var pending = run?.Pending ?? _snapshot?.Pending.Count ?? 0;
-        var error = _error ?? run?.Error ?? _recorder?.ArchiveError ?? _snapshot?.Info.RecordingNotice;
-        if (_phase == Phase.Processing || background is not null)
+        var error = _error ?? run?.Error ?? _recorder?.ArchiveError ?? _meeting?.Info.RecordingNotice;
+        if (background is not null)
         {
-            var stage = (background?.Meeting.BackgroundStatus ?? _processingStatus) switch
+            var stage = background.Meeting.BackgroundStatus switch
             {
                 MeetingProcessing.TranscribingStatus when pending > 0 => $"正在转写剩余 {pending} 段录音",
                 MeetingProcessing.TranscribingStatus => "正在核对转写结果",
                 MeetingProcessing.SummarizingStatus => "正在生成纪要",
                 MeetingProcessing.SavingStatus => "正在保存 Word 文档",
-                var status => status
+                var status => status ?? ""
             };
             if (StageText.Text != stage)
                 StageText.Text = stage;
@@ -722,9 +736,10 @@ public partial class MainWindow : Window
 
         var detail = _phase switch
         {
+            Phase.Draft when _stoppingRecording => "正在结束上一场录音。",
             Phase.Draft => _settingsWarning ?? (_settings.ApiKey.Length == 0 ? "请在设置中添加 DeepSeek API Key。" : ""),
             Phase.Recording when _run?.Error is not null => _recorder?.IsPaused == true
-                ? "录音已暂停，可在结束后重试转写。" : "录音仍在继续，可在结束后重试转写。",
+                ? "录音已暂停，未转写的音频会保存在本机。" : "录音仍在继续，未转写的音频会保存在本机。",
             Phase.Recording when pending > 0 => $"{pending} 段音频等待转写",
             Phase.History when background is null && pending > 0 => $"{pending} 段音频已保存在本机，等待转写。",
             _ => ""
@@ -854,9 +869,9 @@ public partial class MainWindow : Window
         IsEnabled = false;
         RenderFloatingRecorder();
         _backgroundCancellation.Cancel();
-        _cancellation?.Cancel();
-        var work = _phase == Phase.Recording ? StopRecordingAsync() : _processing;
-        await Task.WhenAll(_backgroundQueue, work ?? Task.CompletedTask);
+        if (_phase == Phase.Recording)
+            StopRecording();
+        await Task.WhenAll(_backgroundMeetings.Values.Select(job => job.Work));
         _allowClose = true;
         _ = Dispatcher.BeginInvoke(new Action(Close));
     }
